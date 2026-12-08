@@ -1,138 +1,168 @@
-import paho.mqtt.client as mqtt
-from   stategraph.connection.route_sensor_data import route_sensor_data
-import asyncio
+"""MQTT manager for the Leaftix simulator.
+
+Topics (Leaftix canonical):
+
+  Telemetry:     leaftix/{tenant_id}/{site_id}/{zone_id}/telemetry
+  Status:        leaftix/{tenant_id}/{site_id}/{zone_id}/status
+  Cmd (in):      leaftix/{tenant_id}/{site_id}/{zone_id}/actuators/cmd
+  Ack (out):     leaftix/{tenant_id}/{site_id}/{zone_id}/actuators/ack
+
+The manager publishes full canonical JSON payloads and subscribes to actuator
+commands for gaiaos_controlled mode.
+"""
+
+from __future__ import annotations
+
+import json
 import threading
-from   collections import defaultdict
+from collections import defaultdict
+from typing import Callable, Dict, Optional
 
-class MqttManager: 
-    def __init__(self, broker_address, broker_port=1883, keep_alive_interval=60): 
-        self.broker_address      = broker_address
-        self.broker_port         = broker_port
+import paho.mqtt.client as mqtt
+
+
+class MqttManager:
+    def __init__(
+        self,
+        broker_address: str = "localhost",
+        broker_port: int = 1883,
+        keep_alive_interval: int = 60,
+        tenant_id: str = "leaftix",
+        site_id: str = "gaia-farm-01",
+    ):
+        self.broker_address = broker_address
+        self.broker_port = broker_port
         self.keep_alive_interval = keep_alive_interval
-        self.client              = mqtt.Client()
-        # Parte async
-        self.loop                = asyncio.new_event_loop()
-        self.loop_thread         = threading.Thread(target=self._start_loop, daemon=True)
-        # Coda per sincronizzare i topic
-        self.topic_queues        = defaultdict(asyncio.Queue)
-        self.global_semaphore    = asyncio.Semaphore(1)
-    
-    def receive_graph(self, graph): 
-        self.graph = graph
+        self.tenant_id = tenant_id
+        self.site_id = site_id
+        self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
 
-    def receive_zones_map(self, zones): 
-        self.zones = zones
+        # Async machinery (kept from original for inbound command processing)
+        self.loop = None
+        self.loop_thread = None
+        self.topic_queues: Dict[str, any] = defaultdict(list)
 
-    def on_connect(self, client, userdata, flags, rc): 
-        if rc == 0: 
-            print("Connected successfully to the broker")
-        else: 
-            print(f"Failed to connect with code {rc}")
+        # Callback registry for actuator commands per zone
+        self._actuator_cmd_callbacks: Dict[str, Callable[[Dict], None]] = {}
 
-    def _start_loop(self): 
+        # Zones map (zone_id -> Zone) for command routing
+        self.zones: Dict[str, any] = {}
+
+    # -------------------------------------------------------------- lifecycle
+    def start_async_loop(self):
+        import asyncio
+        self.loop = asyncio.new_event_loop()
+        self.loop_thread = threading.Thread(target=self._run_loop, daemon=True)
+        self.loop_thread.start()
+
+    def _run_loop(self):
+        import asyncio
         asyncio.set_event_loop(self.loop)
         self.loop.run_forever()
 
-    def start_async_loop(self): 
-        self.loop_thread.start()
+    # -------------------------------------------------------------- wiring
+    def receive_zones_map(self, zones):
+        self.zones = zones
 
-    async def process_topic(self, zone, sensor_type, payload): 
-        async with self.global_semaphore: 
-            await self.topic_queues[zone].put((sensor_type, payload))
-            # Process dei messaggi in ordine
-            while not self.topic_queues[zone].empty(): 
-                sensor_type, payload = await self.topic_queues[zone].get()
-                await route_sensor_data(self.graph, self.zones[zone], sensor_type, payload)
+    def register_actuator_cmd_callback(self, zone_id: str, callback: Callable[[Dict], None]):
+        """Register a callback to handle actuator commands for a zone."""
+        self._actuator_cmd_callbacks[zone_id] = callback
 
-    def on_message(self, client, userdata, msg): 
-        topic_parts = msg.topic.split("/")
-        if len(topic_parts) >= 4: 
-            zone = topic_parts[1]
-            sensor_type = topic_parts[2]
-            payload = msg.payload.decode()
+    # -------------------------------------------------------------- callbacks
+    def on_connect(self, client, userdata, flags, rc, properties=None):
+        if rc == 0:
+            print("[MQTT] Connected successfully to the broker")
+            # Subscribe to actuator commands for all known zones
+            for zone_id in self.zones:
+                self._subscribe_actuator_cmd(zone_id)
+        else:
+            print(f"[MQTT] Failed to connect with code {rc}")
 
-            # Conversione del payload in float
-            try: 
-                payload_value = float(payload)
-                future = asyncio.run_coroutine_threadsafe(
-                    self.process_topic(zone, sensor_type, payload_value),
-                    self.loop
-                )
+    def _subscribe_actuator_cmd(self, zone_id: str):
+        topic = f"leaftix/{self.tenant_id}/{self.site_id}/{zone_id}/actuators/cmd"
+        self.client.subscribe(topic)
+        print(f"[MQTT] Subscribed to {topic}")
 
-                # Debug
-                future.add_done_callback(
-                    lambda f: print(f"[ERROR] Task exception: {f.exception()}") 
-                    if f.exception() else None
-                )
-            
-            except ValueError: 
-                print(f"Error: Pyaload '{payload}' is not a valid number.")
-        else: 
-            print(f"Malformed topic: {msg.topic}")
+    def on_message(self, client, userdata, msg):
+        try:
+            payload = json.loads(msg.payload.decode())
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            print(f"[MQTT] Invalid JSON on {msg.topic}")
+            return
 
-    def on_publish(self, client, userdata, mid): 
-        print(f"Message with mid {mid} has been succesfully published.")
-    
-    def on_disconnect(self, client, userdata, rc): 
-        if rc != 0: 
-            print(f"Disconnected with error code {rc}")
-        else: 
-            print("Disconnected cleanly")
+        # Route actuator commands
+        parts = msg.topic.split("/")
+        # leaftix / tenant / site / zone / actuators / cmd
+        if len(parts) == 6 and parts[0] == "leaftix" and parts[4] == "actuators" and parts[5] == "cmd":
+            zone_id = parts[3]
+            callback = self._actuator_cmd_callbacks.get(zone_id)
+            if callback:
+                try:
+                    callback(payload)
+                except Exception as e:
+                    print(f"[MQTT] Error handling actuator cmd for {zone_id}: {e}")
+            else:
+                print(f"[MQTT] No callback for zone {zone_id} actuator command")
+            return
 
-    def setup(self): 
-        try: 
-            self.client.on_connect    = self.on_connect
-            self.client.on_message    = self.on_message
-            self.client.on_disconnect = self.on_disconnect
-            self.client.on_publish    = self.on_publish
+        print(f"[MQTT] Message on {msg.topic}: {payload}")
 
-            print(f"Connecting to {self.broker_address}...")
-            self.client.connect(
-                self.broker_address, 
-                self.broker_port, 
-                self.keep_alive_interval
-            )
+    def on_publish(self, client, userdata, mid, properties=None, reason_code=None):
+        pass  # quiet by default
 
-            # Loop in un thread separato per gestire i messaggi
-            # self.client.loop_start()
-        except Exception as e: 
-            print(f"An unexpected error occurred during setup: {e}")
+    def on_disconnect(self, client, userdata, rc, properties=None, reason_code=None):
+        if rc != 0:
+            print(f"[MQTT] Disconnected with error code {rc}")
+        else:
+            print("[MQTT] Disconnected cleanly")
 
-    def publish(self, topic, message):
+    # -------------------------------------------------------------- setup
+    def setup(self):
+        self.client.on_connect = self.on_connect
+        self.client.on_message = self.on_message
+        self.client.on_disconnect = self.on_disconnect
+        self.client.on_publish = self.on_publish
+
+        print(f"[MQTT] Connecting to {self.broker_address}:{self.broker_port}...")
+        try:
+            self.client.connect(self.broker_address, self.broker_port, self.keep_alive_interval)
+            self.client.loop_start()  # background network thread
+        except Exception as e:
+            print(f"[MQTT] Connection error: {e}")
+
+    # -------------------------------------------------------------- publish
+    def publish(self, topic: str, message: str) -> bool:
         try:
             result = self.client.publish(topic, message)
             if result.rc == mqtt.MQTT_ERR_SUCCESS:
-                print(f"Message '{message}' sent to topic '{topic}'")
-            else:
-                print(f"Failed to publish message '{message}' to topic '{topic}'. Error code: {result.rc}")
+                return True
+            print(f"[MQTT] Failed to publish to {topic}: rc={result.rc}")
+            return False
         except Exception as e:
-            print(f"Unexpected error while publishing to topic: {e}")
+            print(f"[MQTT] Unexpected error publishing to {topic}: {e}")
+            return False
 
-    def subscribe(self, topic): 
-        try: 
-            result, mid = self.client.subscribe(topic)
-            if result == mqtt.MQTT_ERR_SUCCESS:
-                print(f"Successfully subscribed to topic: {topic}")
-            else:
-                print(f"Failed to subscribe to topic: {topic}. Error code: {result}")
-        except Exception as e: 
-            print(f"Unexpected error while subscribing to topic: {e}")
+    def publish_telemetry(self, zone_id: str, payload: dict) -> bool:
+        topic = f"leaftix/{self.tenant_id}/{self.site_id}/{zone_id}/telemetry"
+        return self.publish(topic, json.dumps(payload))
 
-    def disconnect(self): 
-        try: 
-            self.client.disconnect()
-            print("Disconnected from broker")
-        except Exception as e: 
-            print(f"Unexpected error while disconnecting: {e}")
-        
-    def loop_forever(self): 
-        try: 
-            self.client.loop_forever()
-            # Blocca il programma per ricevere i messaggi
-        except KeyboardInterrupt: 
-            print("Loop interrupted by user.")
-        except Exception as e: 
-            print(f"Unexpected error in loop: {e}")
-        finally: 
+    def publish_status(self, zone_id: str, payload: dict) -> bool:
+        topic = f"leaftix/{self.tenant_id}/{self.site_id}/{zone_id}/status"
+        return self.publish(topic, json.dumps(payload))
+
+    def publish_ack(self, zone_id: str, payload: dict) -> bool:
+        topic = f"leaftix/{self.tenant_id}/{self.site_id}/{zone_id}/actuators/ack"
+        return self.publish(topic, json.dumps(payload))
+
+    def subscribe_actuator_commands(self):
+        """Convenience: subscribe to actuator cmd topics for all zones."""
+        for zone_id in self.zones:
+            self._subscribe_actuator_cmd(zone_id)
+
+    # -------------------------------------------------------------- lifecycle
+    def disconnect(self):
+        try:
             self.client.loop_stop()
-            self.disconnect()
+            self.client.disconnect()
+        except Exception as e:
+            print(f"[MQTT] Disconnect error: {e}")

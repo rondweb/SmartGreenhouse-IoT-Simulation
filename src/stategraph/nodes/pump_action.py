@@ -1,24 +1,29 @@
-from stategraph.state.state import State 
-from langgraph.types        import Command
-from typing                 import Literal
+"""Irrigation pump action node. Supports local_rules and gaiaos_controlled modes."""
 
-def pump_action(state: State) -> Command[Literal["actuate_pump","compute_energy_consume"]]:
-    steps_to_add = []
+from __future__ import annotations
+from stategraph.state.state import State
 
-    if state["pump_on"]:
-        steps_to_add.append(f"[pump_action] Pump is {'on' if state['pump_on'] else 'off'}, routing to: actuate_pump\n")
-        return Command(update={}, goto="actuate_pump")
-    
-    humidity = state["humidity"]
-    min_allowed = state["env"]["min_hum"]
 
-    need_pump = humidity < min_allowed
-    state["pump_on"] = need_pump
-    steps_to_add.append(f"[pump_action] Check completed, pump is in {'on' if state['pump_on'] else 'off'}")
-    return Command(
-        update = {
-            "pump_on": state["pump_on"],
-            "steps": steps_to_add
-        }, 
-        goto = "compute_energy_consume"
-    )
+def pump_action(state: State) -> State:
+    steps = []
+    mode = state.get("mode", "local_rules")
+
+    if mode == "gaiaos_controlled":
+        pump_on = state.get("irrigation_pump_on", False)
+        steps.append(f"[pump_action] gaiaos_controlled pump_on={pump_on}")
+        return {"irrigation_pump_on": pump_on, "steps": steps}
+
+    # --- local_rules: autonomous ---
+    if state.get("irrigation_pump_on", False):
+        steps.append("[pump_action] pump already on")
+        return {"irrigation_pump_on": True, "steps": steps}
+
+    rh = state.get("relative_humidity_pct", 65.0)
+    min_rh = state.get("env", {}).get("act_threshold_humidity", 60.0)
+    substrate = state.get("substrate_moisture_pct", 65.0)
+
+    need_pump = (rh < min_rh) or (substrate < 40.0)
+    steps.append(f"[pump_action] local_rules pump_on={need_pump} "
+                 f"(RH={rh:.0f}/{min_rh:.0f}, substrate={substrate:.0f})")
+
+    return {"irrigation_pump_on": need_pump, "steps": steps}

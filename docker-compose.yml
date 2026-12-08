@@ -1,0 +1,36 @@
+version: "3.8"
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: leaftix-mosquitto
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    command: mosquitto -c /mosquitto/config/mosquitto.conf
+
+  simulator:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: leaftix-simulator
+    depends_on:
+      - mosquitto
+    environment:
+      - BROKER_HOST=mosquitto
+      - BROKER_PORT=1883
+      - TIME_SCALE=60
+      - CYCLE_SECONDS=1
+      - SCENARIO=01_nominal_microgreens
+    ports:
+      - "8085:8085"
+    command: >
+      python main.py
+      --broker mosquitto
+      --port 1883
+      --time-scale ${TIME_SCALE:-60}
+      --cycle ${CYCLE_SECONDS:-1}
+      --scenario ${SCENARIO:-01_nominal_microgreens}
+      --api-port 8085

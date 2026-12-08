@@ -1,0 +1,115 @@
+# Leaftix Simulator — Deterministic Scenario Catalog
+# Each scenario drives a named physical narrative with a fixed random_seed so
+# QA and iOS can reproduce the exact same event sequence on demand.
+
+global:
+  default_time_scale: 60          # 60x: 1 simulated hour per real minute
+  default_cycle_seconds: 1.0      # real seconds between publish cycles
+  tenant_id: "leaftix"
+  site_id: "gaia-farm-01"
+
+scenarios:
+
+  01_nominal_microgreens:
+    description: "Stable diurnal/nocturnal cycle within ideal microgreens range."
+    random_seed: 42
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 1440        # 24 simulated hours
+    events: []
+
+  02_botrytis_fungal_window:
+    description: >
+      Nighttime temperature drop with RH > 88%, VPD < 0.4 kPa and leaf temp
+      approx dew point for > 3 simulated hours -> Botrytis risk.
+    random_seed: 7
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "montreal_winter"
+    duration_minutes: 480         # 8 simulated hours
+    events:
+      - t_min: 60
+        type: "set_weather_profile"
+        profile: "cold_front"
+      - t_min: 180
+        type: "force_high_humidity"
+        rh_pct: 92.0
+
+  03_heatwave_vpd_spike:
+    description: >
+      Light and external temperature spike (T > 32 C, VPD > 1.8 kPa) with fast
+      substrate moisture drop -> thermal + water stress.
+    random_seed: 11
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "summer_humid"
+    duration_minutes: 360
+    events:
+      - t_min: 30
+        type: "set_weather_profile"
+        profile: "summer_humid"
+      - t_min: 90
+        type: "light_spike"
+        klux: 45.0
+
+  04_sensor_stuck_freeze:
+    description: >
+      Humidity sensor frozen at 62.4% for 45 minutes while temperature and
+      light vary -> GaiaOS must raise "stuck sensor" diagnostic, not an
+      agronomic alert.
+    random_seed: 13
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 120
+    faults:
+      - kind: "sensor_stuck"
+        sensor: "relative_humidity_pct"
+        value: 62.4
+        start_t_min: 30
+        end_t_min: 75
+
+  05_sensor_spike_outlier:
+    description: >
+      Single absurd reading (air_temp_c = 128.5 C) for one cycle, then normal.
+      Quality filter must discard without false fire/frost alarm.
+    random_seed: 17
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 60
+    faults:
+      - kind: "sensor_spike"
+        sensor: "air_temp_c"
+        value: 128.5
+        at_t_min: 20
+
+  06_network_dropout_offline:
+    description: >
+      Node stops publishing MQTT for 20 minutes then reconnects -> offline/
+      online status transitions in GaiaOS and iOS.
+    random_seed: 19
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 40
+    faults:
+      - kind: "network_dropout"
+        start_t_min: 10
+        end_t_min: 30
+
+  07_actuator_ineffectiveness:
+    description: >
+      Ventilation commanded on but mechanical failure (cooling/dehumidification
+      rate = 0) -> target variable does not respond, actuator-failure alert.
+    random_seed: 23
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "summer_humid"
+    duration_minutes: 180
+    faults:
+      - kind: "actuator_ineffective"
+        actuator: "ventilation"
+        start_t_min: 30
+        end_t_min: 150

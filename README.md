@@ -1,689 +1,493 @@
+# Leaftix — Smart Greenhouse IoT Simulator (GaiaOS / BioPulse / BioStick)
 
-# Smart Greenhouse Simulation Project 🌱
-
-## Introduction
-
-This project was born from the need to build an intelligent, reactive IoT-based greenhouse management system in which sensors and actuators cooperate in real time to maintain optimal temperature, humidity, light, and air-quality conditions. Traditional greenhouse controllers rely on rigid, synchronous loops that are difficult to adapt to dynamic, distributed scenarios. **LangGraph**, an event-driven orchestration framework, replaces monolithic cycles with a modular graph of stateful nodes, dependencies, and transition rules, enabling truly parallelized and responsive control.
+Simulador de estufa inteligente adaptado ao ecossistema **Leaftix** para testes do **GaiaOS** e do cliente **iOS**. Gera telemetria realista, determinística e compatível com o contrato de dados BioStick / BioPulse, permitindo validar regras agronômicas, alertas, dashboards e resiliência antes dos testes com hardware físico em campo.
 
 ---
 
-## Objectives
+## 📋 Índice
 
-1. **Real-Time Responsiveness**  
-    Simulated sensors update (light, CO₂) is treated as an event via MQTT. LangGraph reacts immediately, triggering only the necessary computations and actions—no wasted polling loops or fixed intervals.
-    
-2. **Modularity & Reuse**  
-    Each greenhouse—or **zone**—is modeled as its own sub-graph of sensors and actuators. Adding a new zone, sensor type, or control rule simply means extending the graph; the core engine remains untouched.
-    
-3. **Inter-Zone Simulation**  
-    A **passive diffusion** node propagates sensor values between neighboring zones, simulating realistic environmental exchanges (heat drift, moisture diffusion).
-    
-4. **Reliable Monitoring & Reporting**  
-    At the end of each processing cycle, a centralized logging node collects and orders all errors and debug messages, ensuring clear, chronological output despite the asynchronous nature of the system.
-    
+1. [Visão Geral](#visão-geral)
+2. [Arquitetura Alvo](#arquitetura-alvo)
+3. [Pré-requisitos](#pré-requisitos)
+4. [Início Rápido com Docker Compose](#início-rápido-com-docker-compose)
+5. [Execução Local (sem Docker)](#execução-local-sem-docker)
+6. [Contrato de Dados (Payload Canônico)](#contrato-de-dados-payload-canônico)
+7. [Tópicos MQTT](#tópicos-mqtt)
+8. [Cenários Determinísticos](#cenários-determinísticos)
+9. [API de Controle](#api-de-controle)
+10. [Injeção de Falhas](#injeção-de-falhas)
+11. [Estrutura do Projeto](#estrutura-do-projeto)
+12. [Desenvolvimento e Contribuição](#desenvolvimento-e-contribuição)
 
 ---
 
-## System Architecture
+## 1. Visão Geral
+
+O simulador é baseado no repositório [SmartGreenhouse-IoT-Simulation](https://github.com/EndiDani/SmartGreenhouse-IoT-Simulation) e foi customizado para o domínio agronômico da **Leaftix** (microverdes e agricultura em ambiente controlado).
+
+### Principais customizações
+
+| Comportamento | Original | Adaptado (Leaftix) |
+|---------------|----------|--------------------|
+| Tópicos MQTT | `greenhouse/<zone>/<sensor>/raw` | `leaftix/{tenant}/{site}/{zone}/telemetry`, `/status`, `/actuators/cmd`, `/actuators/ack` |
+| Payload | Valores scalares brutos | JSON canônico BioStick / BioPulse (schema v1.0.0) |
+| Umidade | Uma variável genérica | UR do ar (`relative_humidity_pct`) + umidade do substrato (`substrate_moisture_pct`) separadas |
+| Variáveis agronômicas | Não calculadas | Leaf temp, dew point, VPD, PPFD, energia |
+| Ciclo dia/noite | Ausente | Relógio de simulação com fotoperíodo 16h/8h e inércia térmica |
+| Clima externo | Difusão apenas entre zonas | Provedor de clima externo (sintético ou replay) |
+| Atuadores | Decisão interna do grafo | Modo `local_rules` ou `gaiaos_controlled` (comandos via MQTT) |
+| Cenários | Ausente | 7 cenários nomeados com `random_seed` fixo e injeção de falhas |
+| Time-warp | Intervalos fixos | `time_scale` configurável (1x a 60x) |
+| Infra | Instalação manual | Docker Compose (Mosquitto + simulador) |
+
+---
+
+## 2. Arquitetura Alvo
 
 ```
-[Zone Simulation] ↔ [MQTT Broker] ↔ [LangGraph Engine] ↔ [Actuators]
+[SmartGreenhouse-IoT-Simulation (Customizado)]
+       │ Publica telemetria canônica BioStick/BioPulse + cenários/falhas
+       ▼
+[Broker MQTT (Mosquitto / EMQX)]
+       │ Tópicos padronizados Leaftix
+       ▼
+[Camada de Ingestão & Motor GaiaOS]
+       │ Processa séries temporais, calcula índices, dispara alertas
+       ▼
+[API / WebSocket / Push Notifications → Cliente iOS]
 ```
 
-- **Zone Simulation**
-    
-    - Each zone encapsulates five configurable sensors (temperature, humidity, air quality, energy consume and light sensor) and two of them regularly publishes readings on topics `greenhouse/<zone>/<sensor>/raw`.
-    
-    - Initial parameters (ranges, coefficients, thresholds) tailor each zone to different crop types.
-    
-- **MQTT Broker**
-    
-    - Aggregates sensor messages.
-    
-    - Enables LangGraph to subscribe to wild-card topics and receive events in real time.
-    
-- **LangGraph Engine**
-    
-    - Constructs a directed graph of nodes (e.g. `on_light_data`, `vent_action`, `compute_energy_consume`).
-    
-    - Listens for MQTT events, updates internal state, evaluates transition conditions, and invokes actuators.
-    
-    - Implements passive diffusion by linking adjacent-zone nodes.
-    
-- **Actuators**
-    
-    - Ventilators and pumps, driven by LangGraph’s decisions based on current zone states and threshold rules.
-    
+**Premissa:** O GaiaOS e o app iOS não contêm lógica específica para "modo simulador". Toda adaptação de formato, unidades e metadados ocorre dentro do simulador.
 
 ---
 
-## Key Features
+## 3. Pré-requisitos
 
-- **IoT Sensor Simulation**  
-    Simulates light, temperature, humidity, and CO₂ sensors with customizable behavior.
-    
-- **Graph-Based State Management**  
-    Uses LangGraph to represent each zone’s logic as a declarative graph of dependencies (light → temperature → humidity → air quality → actions).
-    
-- **Parallel, Asynchronous Execution**  
-    Each zone’s sub-graph runs independently—yet concurrently—so no single loop becomes a system bottleneck.
-    
-- **Passive Diffusion**  
-    Models environmental coupling: a zone’s readings gently influence its neighbors, creating emergent, realistic micro-climates.
-    
-- **MQTT Messaging**  
-    Sensor data and control commands flow via MQTT.
-    
-- **Centralized, Ordered Logging**  
-    Aggregates error and status messages at a final graph node, then outputs them in chronological order for clear debugging in an asynchronous context.
-    
+### Opção A: Docker Compose (recomendado)
+- [Docker](https://docs.docker.com/get-docker/) e [Docker Compose](https://docs.docker.com/compose/install/)
+
+### Opção B: Execução local
+- Python 3.10+
+- `pip install -r src/requirements.txt`
+- Um broker MQTT rodando (ex: Mosquitto na porta 1883)
 
 ---
 
-## Processing Flow
+## 4. Início Rápido com Docker Compose
 
-<p align="center">
-  <img src="src/graph.png" alt="GreenhouseGraph">
-</p>
-
-1. **Data Reception**  
-    Sensor readings arrive as MQTT messages.
-    
-2. **Passive Diffusion**  
-    Each zone first applies diffusion to incorporate neighbor influences.
-    
-3. **Branching by Sensor Type**  
-    Separate sub-graphs handle `light` vs. `air_quality` events.
-    
-4. **State Updates & Computations**
-    
-    - **Light** → compute new temperature → decide ventilation/pump needs → compute humidity → (if needed) actuate pump/vent → energy consumption.
-    
-    - **Air Quality** → record value → ventilation decision → actuate vent if required → energy consumption.
-    
-5. **Energy Consumption Calculation**  
-    Baseline power draw plus any active actuator costs.
-    
-6. **Final Logging**  
-    Collects and prints errors and debug logs in sequence.
-
-
----
-
-## Advantages
-
-- **Scalability**: Easily add new zones or sensor/actuator types without rewriting core logic.
-    
-- **High Responsiveness**: Event-driven architecture means actions occur exactly when needed.
-    
-- **Maintainability**: Declarative graphs isolate concerns and make rules transparent.
-    
-- **Realism**: Inter-zone passive diffusion produces natural-looking environmental interactions.
-
----
-## Installation
-
-### Prerequisites
-
-- **MQTT broker** (e.g. [Mosquitto](https://mosquitto.org/))
-    
-- _(Optional)_ **virtualenv** for an isolated environment
-
----
-
-### 1. (Optional) Create and activate a virtual environment
+### 4.1 Subir o ambiente
 
 ```bash
-python3 -m venv venv source venv/bin/activate
+# Na raiz do repositório
+docker-compose up -d --build
 ```
 
-### 2. Install Python dependencies
+Isso inicia:
+- **mosquitto** na porta `1883` (MQTT) e `9001` (WebSockets)
+- **simulator** na porta `8085` (API de controle)
+
+### 4.2 Verificar se está rodando
 
 ```bash
-pip install -r requirements.txt
+docker-compose logs -f simulator
 ```
 
-### 3. Install and start Mosquitto
+Você deverá ver mensagens como:
+```
+[INFO] Simulator started: scenario=01_nominal_microgreens time_scale=60.0x cycle=1.0s
+```
+
+### 4.3 Inspecionar telemetria via MQTT
 
 ```bash
-sudo apt-get update 
-sudo apt-get install -y mosquitto 
-sudo systemctl enable mosquitto 
-sudo systemctl start mosquitto
+# Instalar mosquitto_clients se necessário
+mosquitto_sub -h localhost -p 1883 -t 'leaftix/+/+/+/telemetry'
 ```
 
-Verify that Mosquitto is running:
+Exemplo de payload recebido:
+
+```json
+{
+  "schema_version": "1.0.0",
+  "source": "simulator",
+  "scenario_id": "01_nominal_microgreens",
+  "device": {
+    "device_id": "biostick-sim-zone-a-01",
+    "zone_id": "zone-a",
+    "crop_profile": "microgreens_sunflower",
+    "firmware_version": "sim-0.1.0",
+    "rssi_dbm": -62,
+    "battery_pct": 94.5
+  },
+  "timestamp": "2026-12-08T06:05:00.000Z",
+  "telemetry": {
+    "air_temp_c": 21.1,
+    "leaf_temp_c": 21.1,
+    "relative_humidity_pct": 63.7,
+    "substrate_moisture_pct": 63.5,
+    "vpd_kpa": 0.908,
+    "dew_point_c": 13.9,
+    "co2_ppm": 648,
+    "light_klux": 0.07,
+    "ppfd_umol_m2_s": 1,
+    "energy_wh": 6.3
+  },
+  "actuators": {
+    "ventilation_on": false,
+    "irrigation_pump_on": false,
+    "curtain_pct": 0
+  },
+  "quality_flags": {
+    "is_interpolated": false,
+    "sensor_fault": null
+  }
+}
+```
+
+### 4.4 Acessar a API de controle
+
+A API roda na porta `8085`:
 
 ```bash
-sudo systemctl status mosquitto
-```
-
-You should see **active (running)** in the output.
-
----
-
-## Simulation Flow
-
-### Step 1: Zone Initialization
-
-Instantiate all greenhouse “zones” with their sensor parameters:
-
-```python
-from zones_generator import create_zones
-
-zones_map = create_zones()  
-# Returns a dict: { "A": Zone(...), "B": Zone(...), … }
-```
-
-### Step 2: MQTT Setup
-
-Configure the MQTT manager to publish and subscribe to topics:
-
-``` python
-from mqtt_manager import MqttManager
-
-mqtt_manager = MqttManager(
-    broker_address=config["mqtt"]["host"], 
-    # default "localhost"
-    broker_port=config["mqtt"]["port"]
-    # default 1883
-)
-```
-
-### Step 3: Sensor Data Publishing
-
-Each zone periodically publishes simulated sensor readings:
-
-``` python
-for _, zone in zones_map.items():
-	zone.publish_sensor_data(mqtt_manager)
-```
-
-Internally, each `publish_sensor_data` call computes new values and sends them to the appropriate MQTT topic.
-
-### Step 4: Data Routing & Graph Updates
-
-On each incoming MQTT message:
-
-```python
-async def process_topic(self, zone, sensor_type, payload):
-        async with self.global_semaphore:
-            await self.topic_queues[zone].put(
-	            (sensor_type, payload)
-	        )
-            while not self.topic_queues[zone].empty():
-                sensor_type, payload = await self.topic_queues[zone].get()
-
-                await route_sensor_data(
-	                self.graph, 
-	                self.zones[zone], 
-	                sensor_type, 
-	                payload
-	            )
-```
-
-- **route_sensor_data**: updates the graph state, **activates calculation and action nodes**.
-
-### Example output
-
-```
------- Zone E on topic [light] ------
-Actual state:
-
-light: 1003.1390508499494
-light_delta: 14.092195948467719
-thermometer: 22.715157420602278
-delta_temp: 0.49322685819637013
-air_quality: 647.2145455526796
-humidity: 56.70117013796401
-evaporation_rate: 0.26540718644437167
-energy_consume: 6.3
-vent_on: False
-pump_on: False
-neighbors: ['B']
-payload: -5.381685489363672
-
-[apply_passive_diffusion] received 1 neighbor_states
-[apply_passive_diffusion] Temperature influence: 0.4228403851706588
-[apply_passive_diffusion] Humidity influence: -0.5390655070727085
-[Routed] Routing to: on_light_data
-[on_light_data] Updated light to 997.7573653605857
-[compute_new_temperature] Updated thermometer to 22.94963881364521
-[compute_new_humidity] Updated humidity to 55.85562991393614
-[vent_action] Check completed, vent is in off
-[compute_energy_consume] Energy consumed: 6.3
-[pump_action] Check completed, pump is in off
-[compute_energy_consume] Energy consumed: 6.3
-```
-
----
-## The Concept Behind This Implementation
-
-To implement the simulation of an intelligent agricultural greenhouse, **sensor** and **actuator** models were used. Currently, the greenhouse is equipped with sensors for monitoring key parameters such as _temperature, humidity, air quality, perceived light, and energy consumption_. To address critical values, actuators such as _pumps_ and _fans_ are present; the pumps regulate humidity, while the fans manage both air quality and temperature.
-
-In a future development, the integration of a "curtain" actuator is planned to control incoming sunlight, allowing for more precise management of the greenhouse's lighting conditions.
-
-The sensors and actuators were modeled as class objects. However, to fully leverage the orchestration capabilities offered by LangGraph, only two initial parameters were kept as active sensors, essential for starting the simulation. The rest of the operational flow is managed virtually through LangGraph's nodes and state management, demonstrating the flexibility of this framework compared to traditional communication solutions, which tend to be less dynamic.
-
-The values simulated during execution are realistic, while maintaining a controlled level of complexity, in order to faithfully replicate agricultural environmental conditions without introducing an overly complicated simulation.
-
----
-
-To build this ecosystem, the activity of sensors and actuators was simulated, with their behaviors approximated using **pseudo-formulas**, aiming to reproduce **real-world conditions** as accurately as possible. All the sensors described later were virtualized as **nodes within the graph**, except for the **air quality sensor** and the **light detection sensor**. These two sensors play a crucial role in the pipeline, as they enable the **accurate reconstruction of other sensor values**, thus ensuring a more realistic and coherent simulation of the intelligent agricultural ecosystem.
-
-## 1. Temperature
-
-#### Main zone control
-_Adopted policy:_
-- If the temperature exceeds **`max_temp`°C**, the **zone** is at risk of **heat stress**.
-### Pseudo-formula: Relationship between incident light and internal temperature
-
-###### `ΔT ≈ (ΔL / 10) * k`
-
-#### Formula breakdown:
-
-- **ΔT** → temperature variation in °C.
-- **ΔL** → variation of incident light in kilolux (kLux).
-- **k** → thermal absorption coefficient of the zone.
-    - Closed, dark, poorly ventilated zones → **high k** (e.g., 0.6 – 0.8).
-    - Open, ventilated, shaded zones → **low k** (e.g., 0.3 – 0.5).
-#### Practical example:
-
-- **Initial condition:**
-    - Temperature = 25°C
-    - Incident light = 18 kLux
-- **Event:**
-    - Light increases to 21.5 kLux → thus `ΔL = +3.5 kLux`.
-- **ΔT calculation:**  
-    Assuming `k = 0.6`: `ΔT = (3.5 / 10) × 0.6 = 0.21°C` **Result:**  
-    The estimated temperature will rise from **25.00°C to 25.21°C**.
-
-### Pseudo-formula: fan effectiveness on temperature
-
-###### `ΔT_temp = ΔT * k_fan`
-
-#### Formula breakdown:
-
-- **ΔT_temp** → temperature decrease due to the fan.
-- **k_fan** → fan effectiveness coefficient (e.g., 0.01 – 0.05).
-    - A higher `k_fan` simulates a more powerful fan or forced ventilation conditions.
-## 2. Soil humidity
-#### Main zone control
-_Adopted policy:_
-- If lower than **`min_hum`%** → **start irrigation** (triggering the pump actuator).
-### Pseudo-formula: Humidity loss calculation related to heat
-
-###### `humidity_loss = clamp(evap_coeff * temperature - evap_offset, min = 0%, max = 5%)`
-
-This relationship is considered **credible** because:
-
-- It maintains **reasonable ranges and proportions** (the soil doesn't evaporate 20% in a single cycle),
-    
-- It leads to **progressive evaporation** as temperature increases,
-    
-- It introduces **an implicit minimum threshold** (no significant evaporation below ~15°C).
-#### Formula breakdown:
-
-- **Evaporation coefficient**  
-    Each degree increase **causes a humidity loss of `evap_coeff`%**.  
-    _(Example: at 30°C → about 1.5% loss per cycle)_
-    
-- **Current temperature**  
-    Detected by the temperature sensor during the same cycle.
-    
-- **Offset (default: -1.5)**  
-    Prevents evaporation at low temperatures.  
-    _(Example: at 15°C → 0.1×15 − 1.5 = 0% evaporation.)_
-    
-- **Final clamping**  
-    The maximum loss is limited to 5% to avoid extreme effects above 70°C.
-
-| Temperature (°C) | Calculated formula      | Moisture loss (%) |
-| ---------------- | ----------------------- | ----------------- |
-| 10               | 0.1×10−1.5 = -0.5 → 0%  | 0%                |
-| 20               | 0.1×20−1.5 = 0.5        | 0.5%              |
-| 25               | 0.1×25−1.5 = 1.0        | 1.0%              |
-| 35               | 0.1×35−1.5 = 2.0        | 2.0%              |
-| 50               | 0.1×50−1.5 = 3.5        | 3.5%              |
-| 70               | 0.1×70−1.5 = 5.5 → 5.0% | 5.0%              |
-| 80               | 0.1×80−1.5 = 6.5 → 5.0% | 5.0%              |
-### Pseudo-formula: humidity gain related to irrigation
-
-###### `humidity_gain = pump_gain - humidity_loss`
-
-#### Principle:
-
-- Irrigation **always provides** a constant value of humidity.
-    
-- Evaporation **removes** humidity, depending on the temperature.
-    
-- If the **net gain** is positive, humidity increases;  
-    if it reaches zero, irrigation **exactly balances** the loss.
-    
-- **If `humidity_loss` < 5%**, `humidity_gain` > 0 → **humidity increases**
-    
-- **If `humidity_loss` ≥ 5%**, `humidity_gain` = 0 → the pump perfectly balances the loss but cannot do more
-
-| Temperature (°C) | Evaporation (%) = clamp(0.1×T−1.5,0–5) | pump_gain (%) | net_gain (%) |
-| ---------------- | -------------------------------------- | ------------- | ------------ |
-| 10               | 0 %                                    | 5 %           | +5.0 %       |
-| 20               | 0.5 % = 0.1×20−1.5                     | 5 %           | +4.5 %       |
-| 25               | 1.0 % = 0.1×25−1.5                     | 5 %           | +4.0 %       |
-| 30               | 1.5 % = 0.1×30−1.5                     | 5 %           | +3.5 %       |
-| 35               | 2.0 % = 0.1×35−1.5                     | 5 %           | +3.0 %       |
-| 40               | 2.5 % = 0.1×40−1.5                     | 5 %           | +2.5 %       |
-| 50               | 3.5 % = 0.1×50−1.5                     | 5 %           | +1.5 %       |
-| 60               | 4.5 % = 0.1×60−1.5                     | 5 %           | +0.5 %       |
-| 70               | 5.0 % (clamp)                          | 5 %           | 0.0 %        |
-| 80               | 5.0 % (clamp)                          | 5 %           | 0.0 %        |
-
-## 3. Air Quality (CO₂)
-
-#### Main zone control
-_Adopted policy:_
-- If CO₂ exceeds the maximum limit → **fan activation** (triggering the fan actuator).
-### Pseudo-formula: CO₂ generation in the air
-
-###### `ΔCO₂ = k * (C_out - C_in)`
-
-#### Formula breakdown:
-
-- **ΔCO₂** → variation of CO₂ concentration (in ppm).
-    
-- **k** → natural exchange coefficient:
-    - **Small value** that simulates the slow adjustment of internal CO₂ towards external CO₂ levels.
-	    
-    - Practical example: in closed environments `k ≈ 0.03–0.05`.
-    
-- **C_out** → external CO₂ concentration (reference, e.g., 400 ppm).
-    
-- **C_in** → internal CO₂ concentration (current).
-
-**Behavior:**
-
-- If `C_in > C_out`, **ΔCO₂ is negative** → internal CO₂ **decreases**.
-    
-- If `C_in < C_out`, **ΔCO₂ is positive** → internal CO₂ **increases** (rare case indoors).
-### Pseudo-formula: fan effectiveness on CO₂
-
-###### `ΔCO₂_fan = -k_fan * C_in`
-
-#### Formula breakdown:
-
-- **ΔCO₂_fan** → CO₂ decrease due to fan operation.
-    
-- **k_fan** → fan effectiveness coefficient:
-    
-    - Simulates how quickly the fan reduces internal CO₂ concentration.
-        
-    - Typical values: `k_fan ≈ 0.01–0.05` (higher value → more efficient ventilation).
-        
-- **C_in** → current internal CO₂ concentration.
-
-**Effect:**  
-The fan acts **proportionally** to the CO₂ level: the higher the concentration, the faster the decrease.
-
-## 4. Light
-
-#### Main zone control
-_Adopted policy:_
-- If light exceeds a certain limit → **curtain closure** (_optional_).
-## 5. Energy Consumption
-#### Main zone control
-_Adopted policy:_
-- Monitoring of the **energy consumption** of pumps, fans, and other actuators.
-
-### Pseudo-formula: Calculation of actuators' energy consumption
-
-##### `Instantaneous Energy (W) = Sum(consumption_W of each active actuator)`
-
-#### Breakdown:
-
-- **Instantaneous energy (Watts)** → value updated every system cycle.
-    
-- If an actuator is **active**, its consumption is **added** to the energy sensor's state.
-    
-- If it is **off**, it is not considered.
-    
-- Basic example:
-    
-    - System at rest → 6W (_minimum system consumption_).
-        
-    - If **fan** is on (9W) → `6W + 9W = 15W`.
-        
-    - If **fan + pump** are on (9W + 12W) → `6W + 9W + 12W = 27W`.
-
----
-
-# LangGraph Flow
-
-## Introduction
-
-This LangGraph manages the data flow coming from light and air quality sensors across different zones of a greenhouse. The data is collected via **MQTT** communication and processed through a series of nodes that simulate physical behaviors and decide actions such as activating pumps or fans.
-
-## Interaction with the sensors
-
-The **zones** publish the sensor readings to MQTT topics following a specific pattern:  
-The first node of the graph.  
-Before the values are processed, the influence that neighboring greenhouses exert on each other’s state values is calculated, in order to simulate a more realistic environment and to promote normalization among the overall data.
-
-```
-greenhouse/<zona>/<sensore>/raw
-```
-
-where:
-
-- `<zone>` is the name of the zone,
-    
-- `<sensor>` is the type of sensor (e.g., `light`, `air_quality`, etc.).
-    
-
-The graph subscribes to all topics using wildcard characters (`+`) to intercept every sent message.
-
----
-
-# Graph Flow
-
-<p align="center">
-  <img src="src/graph.png" alt="GreenhouseGraph">
-</p>
-
-### 1. Apply Passive Diffusion (Initial node)
-
-As soon as the sensor data is received, before proceeding, the graph applies a **passive diffusion** model:
-
-- It simulates the influence between neighboring greenhouses, normalizing the data and making the system more realistic.
-
-
----
-
-### 2. Handling messages for the `light` topic
-
-When a message related to **light** is received:
-
-1. **on_light_data**
-    
-    - Records the current light value and calculates the difference (`light_delta`) compared to the previous value.
-    
-2. **compute_new_temperature**
-    
-    - Calculates the new temperature based on the light intensity.
-    
-3. The flow splits into two parallel branches:
-    
-    - **vent_action**
-        
-        - Evaluates if the temperature requires fan activation.
-    
-    - **compute_new_humidity**
-        
-        - Calculates humidity based on the temperature.
-    
-4. **vent_action**
-    
-    - If necessary, the flow proceeds through **actuate_vent**, which turns on the fan and updates the temperature and air quality state.
-    
-5. **compute_new_temperature → pump_action**
-    
-    - Evaluates if humidity requires pump intervention.
-        
-    - If necessary:
-        
-        - **actuate_pump**: updates humidity considering the effect of the pump.
-            
-        - Then the flow proceeds to **compute_energy_consume**.
-        
-    - If the pump is not needed, it goes directly to **compute_energy_consume**.
-    
-
----
-
-### 3. Handling messages for the `air_quality` topic
-
-When a message related to **air quality** is received:
-
-1. **on_air_quality_data**
-    
-    - Records the air quality status.
-    
-2. **vent_action**
-    
-    - Evaluates if it is necessary to activate the fan to improve air quality or reduce the temperature.
-    
-3. If the fan is activated:
-    
-    - It goes through **actuate_vent**, updating both temperature and air quality.
-    
-4. The flow continues to **compute_energy_consume**.
-    
-
----
-
-### 4. Common branch: Energy consumption and Logging
-
-**compute_energy_consume**
-
-- Calculates the overall energy consumption:
-    
-    - Considers a minimum base consumption.
-        
-    - Sums the consumption of active actuators (fan, pump).
-    
-
-**log_error_node**
-
-- At the end of the cycle:
-    
-    - Records and prints any errors.
-        
-    - Prints all collected logs in an orderly manner, ensuring readability even with asynchronous operations.
-    
-
----
-
-## Simplified flow diagram
-
-```
-Dati MQTT ➔ Passive Diffusion ➔ [light/air_quality branch]
-    LIGHT: 
-        ➔ on_light_data ➔ compute_new_temperature ➔ (vent_action + compute_new_humidity)
-            ➔ vent_action ➔ actuate_vent (se necessario)
-            ➔ compute_new_temperature ➔ pump_action ➔ actuate_pump (se necessario)
-    AIR_QUALITY:
-        ➔ on_air_quality_data ➔ vent_action ➔ actuate_vent (se necessario)
-    ➔ compute_energy_consume ➔ log_error_node
-```
-
-### Notes
-
-- The graph is designed to operate in **real-time** with frequent sensor updates.
-    
-- The use of passive diffusion allows for **better environmental simulation**.
-    
-- Asynchronous log management was necessary to **maintain order and readability** in a highly concurrent system.
-
-
----
-
-## Concept of “Zone”
-
-A **zone** is a unit of virtual greenhouse, independent but connected to the others through passive diffusion. Each zone:
-
-1. **Simulates an autonomous greenhouse**
-    
-    - Publishes its own data (light, temperature, humidity, air quality) to the graph via MQTT.
-        
-    - Has different initial values and parameters to model specific growing conditions.
-    
-2. **Defines three sensors** with characteristics tuned to the type of cultivation:
-    
-    - **ThermometerSensor(min_temp, max_temp, k, k_fan, act_threshold)**
-        
-        - `min_temp`, `max_temp`: natural temperature range.
-            
-        - `k`: thermal variation coefficient based on light.
-            
-        - `k_fan`: influence of the fan on temperature.
-            
-        - `act_threshold`: threshold above which the fan is activated.
-        
-    - **HumiditySensor(min_hum, max_hum, evap_coeff, evap_offset, pump_gain, act_threshold)**
-        
-        - `min_hum`, `max_hum`: natural humidity range.
-            
-        - `evap_coeff`, `evap_offset`: parameters for evapotranspiration.
-            
-        - `pump_gain`: pump capacity to increase humidity.
-            
-        - `act_threshold`: threshold below which the pump is activated.
-        
-    - **AirQualitySensor(min_ppm, max_ppm, k, k_fan, act_threshold)**
-        
-        - `min_ppm`, `max_ppm`: range of CO₂ concentration (ppm).
-            
-        - `k`: CO₂ accumulation coefficient.
-            
-        - `k_fan`: influence of the fan on air quality.
-            
-        - `act_threshold`: threshold above which the fan is activated.
-        
-3. **Examples of current configuration**:
-
-``` python
-# Zone A: Growing in full light 🌞
-ThermometerSensor(20.0, 40.0, 0.04, 0.02, 33.0)
-HumiditySensor(25.0, 70.0, 0.12, 1.0, 6.0, 50.0)
-AirQualitySensor(400.0, 1500.0, 0.03, 0.015, 1000.0)
-
-# Zone B: shaded cultivation 🌿
-ThermometerSensor(15.0, 30.0, 0.03, 0.02, 28.0)
-HumiditySensor(40.0, 85.0, 0.08, 1.2, 5.5, 65.0)
-AirQualitySensor(400.0, 1400.0, 0.04, 0.02, 950.0)
-
-# Zone C: humid tropical greenhouses 🌴
-ThermometerSensor(22.0, 35.0, 0.05, 0.02, 31.0)
-HumiditySensor(60.0, 95.0, 0.09, 1.0, 5.0, 75.0)
-AirQualitySensor(400.0, 1200.0, 0.02, 0.01, 850.0)
-
-# Zone D: Greenhouse vegetables 🍅
-ThermometerSensor(18.0, 32.0, 0.04, 0.02, 30.0)
-HumiditySensor(50.0, 80.0, 0.10, 1.5, 5.0, 60.0)
-AirQualitySensor(400.0, 1300.0, 0.03, 0.015, 900.0)
-
-# Zone E: nursery for flowering plants 🌸
-ThermometerSensor(16.0, 28.0, 0.035, 0.02, 26.0)
-HumiditySensor(45.0, 75.0, 0.07, 1.3, 5.5, 55.0)
-AirQualitySensor(400.0, 1400.0, 0.03, 0.015, 950.0)
+# Listar cenários disponíveis
+curl http://localhost:8085/scenarios
+
+# Mudar o cenário ativo
+curl -X POST http://localhost:8085/control/scenario \
+  -H "Content-Type: application/json" \
+  -d '{"scenario_id": "02_botrytis_fungal_window"}'
+
+# Mudar o modo de controle dos atuadores
+curl -X POST http://localhost:8085/control/mode \
+  -H "Content-Type: application/json" \
+  -d '{"mode": "gaiaos_controlled"}'
+
+# Acelerar o tempo (60x: 1 hora simulada por minuto real)
+curl -X POST http://localhost:8085/control/time_scale \
+  -H "Content-Type: application/json" \
+  -d '{"time_scale": 60}'
 ```
 
 ---
 
-## Features in Development
+## 5. Execução Local (sem Docker)
 
-- **Weather Simulation**: wind, rain, and seasonal variations to influence internal conditions.
-    
-- **Web Dashboard**: real-time UI for sensor readings, energy consumption, and actuator status.
-    
-- **GNN Integration**: use graph neural networks to learn optimal diffusion coefficients and activation thresholds.
-    
-- **Historical Persistence**: store logs and metrics in a database for long-term analysis.
+### 5.1 Instalar dependências
+
+```bash
+cd /workspace
+pip3 install -r src/requirements.txt
+```
+
+### 5.2 Iniciar um broker MQTT
+
+```bash
+# Exemplo com Mosquitto
+mosquitto -v -p 1883
+```
+
+### 5.3 Rodar o simulador
+
+```bash
+cd /workspace/src
+PYTHONPATH=.. python3 main.py \
+  --scenario 01_nominal_microgreens \
+  --time-scale 60 \
+  --cycle 1 \
+  --broker localhost \
+  --port 1883 \
+  --api-port 8085
+```
+
+### 5.4 Parar
+
+Pressione `Ctrl+C` para encerrar.
+
+---
+
+## 6. Contrato de Dados (Payload Canônico)
+
+Todos os payloads de telemetria seguem o esquema abaixo. Não há campos específicos de "modo simulador" — todo dado mapeia para uma quantidade física ou derivada real.
+
+### Estrutura completa
+
+```json
+{
+  "schema_version": "1.0.0",
+  "source": "simulator",
+  "scenario_id": "01_nominal_microgreens",
+  "device": {
+    "device_id": "biostick-sim-zone-a-01",
+    "zone_id": "zone-a",
+    "crop_profile": "microgreens_sunflower",
+    "firmware_version": "sim-0.1.0",
+    "rssi_dbm": -62,
+    "battery_pct": 94.5
+  },
+  "timestamp": "2026-12-08T06:05:00.000Z",
+  "telemetry": {
+    "air_temp_c": 22.8,
+    "leaf_temp_c": 21.6,
+    "relative_humidity_pct": 78.4,
+    "substrate_moisture_pct": 64.0,
+    "vpd_kpa": 0.60,
+    "dew_point_c": 18.9,
+    "co2_ppm": 647.2,
+    "light_klux": 14.5,
+    "ppfd_umol_m2_s": 261.0,
+    "energy_wh": 6.3
+  },
+  "actuators": {
+    "ventilation_on": false,
+    "irrigation_pump_on": false,
+    "curtain_pct": 0
+  },
+  "quality_flags": {
+    "is_interpolated": false,
+    "sensor_fault": null
+  }
+}
+```
+
+### Campos principais
+
+| Campo | Tipo | Descrição |
+|-------|------|-----------|
+| `schema_version` | string | Versão do esquema (fixo `1.0.0`) |
+| `source` | string | Origem (`simulator`) |
+| `scenario_id` | string | ID do cenário ativo |
+| `device.device_id` | string | ID do dispositivo BioStick simulado |
+| `device.zone_id` | string | ID da zona |
+| `device.crop_profile` | string | Perfil de cultura (ex: `microgreens_sunflower`) |
+| `device.rssi_dbm` | integer | Intensidade do sinal (dBm) |
+| `device.battery_pct` | number | Nível de bateria (%) |
+| `timestamp` | string | ISO-8601 UTC com milissegundos |
+| `telemetry.air_temp_c` | number | Temperatura do ar (°C) |
+| `telemetry.leaf_temp_c` | number | Temperatura foliar estimada (°C) |
+| `telemetry.relative_humidity_pct` | number | Umidade relativa do ar (%) |
+| `telemetry.substrate_moisture_pct` | number | Umidade do substrato (%) |
+| `telemetry.vpd_kpa` | number | Déficit de pressão de vapor (kPa) |
+| `telemetry.dew_point_c` | number | Ponto de orvalho (°C) |
+| `telemetry.co2_ppm` | number | CO₂ (ppm) |
+| `telemetry.light_klux` | number | Iluminância (klux) |
+| `telemetry.ppfd_umol_m2_s` | number | Fluxo fotônico fotossintético (µmol/m²/s) |
+| `telemetry.energy_wh` | number | Consumo de energia (Wh) |
+| `actuators.ventilation_on` | boolean | Ventilação ligada |
+| `actuators.irrigation_pump_on` | boolean | Bomba de irrigação ligada |
+| `actuators.curtain_pct` | integer | Abertura da cortina (0-100) |
+| `quality_flags.is_interpolated` | boolean | Dado interpolado |
+| `quality_flags.sensor_fault` | string\|null | Tipo de falha do sensor, se houver |
+
+---
+
+## 7. Tópicos MQTT
+
+| Direção | Tópico | Descrição |
+|---------|--------|-----------|
+| Simulador → Broker | `leaftix/{tenant_id}/{site_id}/{zone_id}/telemetry` | Telemetria canônica completa |
+| Simulador → Broker | `leaftix/{tenant_id}/{site_id}/{zone_id}/status` | Heartbeat / status do nó |
+| Broker → Simulador | `leaftix/{tenant_id}/{site_id}/{zone_id}/actuators/cmd` | Comando de atuador (GaiaOS / iOS) |
+| Simulador → Broker | `leaftix/{tenant_id}/{site_id}/{zone_id}/actuators/ack` | Confirmação de execução do atuador |
+
+**Valores padrão:** `tenant_id=leaftix`, `site_id=gaia-farm-01`, `zone_id` varia entre `zone-a` a `zone-e`.
+
+---
+
+## 8. Cenários Determinísticos
+
+Os cenários são definidos em `src/scenarios.yaml` com `random_seed` fixo, garantindo reprodução idêntica entre execuções.
+
+### Listar cenários
+
+```bash
+curl http://localhost:8085/scenarios
+```
+
+### Catálogo mínimo
+
+| ID | Descrição | Eventos / Falhas |
+|----|-----------|------------------|
+| `01_nominal_microgreens` | Ciclo dia/noite estável dentro da faixa ideal | Nenhum |
+| `02_botrytis_fungal_window` | Queda térmica noturna, RH > 88%, VPD < 0.4 kPa | Mudança de clima + umidade forçada |
+| `03_heatwave_vpd_spike` | Pico de luz e temperatura externa, VPD > 1.8 kPa | Mudança de clima + spike de luz |
+| `04_sensor_stuck_freeze` | Umidade congelada em 62.4% por 45 min | Fault `sensor_stuck` |
+| `05_sensor_spike_outlier` | Leitura absurda isolada (ex: 128.5°C) | Fault `sensor_spike` |
+| `06_network_dropout_offline` | Nó offline por 20 minutos | Fault `network_dropout` |
+| `07_actuator_ineffectiveness` | Ventilação comandada mas sem efeito físico | Fault `actuator_ineffective` |
+
+### Rodar um cenário específico
+
+```bash
+# Via Docker Compose
+docker-compose exec simulator python3 -c "
+from main import LeaftixSimulator
+sim = LeaftixSimulator(scenario_id='02_botrytis_fungal_window', time_scale=60, cycles=10)
+sim.run()
+"
+
+# Ou alterar via API (simulador já rodando)
+curl -X POST http://localhost:8085/control/scenario \
+  -H "Content-Type: application/json" \
+  -d '{"scenario_id": "03_heatwave_vpd_spike"}'
+```
+
+---
+
+## 9. API de Controle
+
+A API FastAPI expõe endpoints na porta `8085` para controle remoto durante testes de interface (QA / iOS).
+
+### Endpoints
+
+| Método | Caminho | Body | Descrição |
+|--------|---------|------|-----------|
+| `GET` | `/status` | — | Estado atual do simulador |
+| `GET` | `/scenarios` | — | Lista de cenários disponíveis |
+| `POST` | `/control/scenario` | `{"scenario_id": "..."}` | Troca o cenário ativo |
+| `POST` | `/control/mode` | `{"mode": "local_rules"\|"gaiaos_controlled"}` | Modo de controle dos atuadores |
+| `POST` | `/control/time_scale` | `{"time_scale": 60}` | Fator de aceleração do tempo |
+| `POST` | `/control/fault` | `{"kind": "...", ...}` | Injeta uma falha manualmente |
+
+### Exemplo: simular falha de atuador via API
+
+```bash
+curl -X POST http://localhost:8085/control/fault \
+  -H "Content-Type: application/json" \
+  -d '{
+    "kind": "actuator_ineffective",
+    "actuator": "ventilation",
+    "start_t_min": 10,
+    "end_t_min": 50
+  }'
+```
+
+---
+
+## 10. Injeção de Falhas
+
+O módulo `src/fault_injector.py` permite simular falhas de hardware e rede para testar a resiliência do GaiaOS e do app iOS.
+
+### Tipos de falha
+
+| Tipo | Alvo | Efeito |
+|------|------|--------|
+| `sensor_stuck` | Sensor específico | Congela o valor em uma constante durante uma janela de tempo |
+| `sensor_spike` | Sensor específico | Injeta um valor absurdo em um único ciclo |
+| `network_dropout` | Nó inteiro | Para a publicação MQTT durante uma janela (dispositivo offline) |
+| `actuator_ineffective` | Atuador específico | Comando é aceito mas o efeito físico é anulado |
+
+Todas as falhas respeitam o `random_seed` do cenário e são aplicadas com base no tempo simulado (`t + N minutos`).
+
+---
+
+## 11. Estrutura do Projeto
+
+```
+/workspace
+├── Dockerfile                      # Imagem Python do simulador
+├── docker-compose.yml              # Orquestração Mosquitto + Simulador
+├── mosquitto.conf                  # Configuração do broker MQTT
+├── README.md                       # Esta documentação
+└── src/
+    ├── main.py                     # Orquestrador principal + loop de simulação
+    ├── mqtt_manager.py             # Gerenciador MQTT (tópicos Leaftix)
+    ├── canonical_payload.py        # Builder do payload BioStick/BioPulse
+    ├── weather_provider.py         # Provedor de clima externo
+    ├── scenario_runner.py          # Engine de cenários determinísticos
+    ├── fault_injector.py           # Injeção de falhas
+    ├── requirements.txt            # Dependências Python
+    ├── zones_generator.py          # Fábrica de zonas (microgreens)
+    ├── zones/
+    │   └── zone.py                 # Modelo de zona com física agronômica
+    ├── sensors/
+    │   ├── substrate_moisture_sensor.py
+    │   ├── thermometer_sensor.py
+    │   ├── humidity_sensor.py
+    │   ├── light_sensor.py
+    │   ├── airquality_sensor.py
+    │   └── energy_consume_sensor.py
+    ├── actuators/
+    │   ├── curtain_actuator.py
+    │   ├── vent_actuator.py
+    │   └── pump_actuator.py
+    ├── factories/
+    │   ├── sensor_factory.py
+    │   └── actuator_factory.py
+    ├── stategraph/
+    │   ├── stategraph_builder.py   # Grafo LangGraph linear
+    │   ├── state/state.py          # Estado com todas as variáveis agronômicas
+    │   ├── state/build_initial_state.py
+    │   ├── state/load_zones.py
+    │   ├── connection/route_sensor_data.py
+    │   ├── connection/subscribe_sensor_data.py
+    │   └── nodes/
+    │       ├── compute_circadian_cycle.py
+    │       ├── compute_leaf_and_vpd.py
+    │       ├── compute_dew_point.py
+    │       ├── compute_ppfd.py
+    │       ├── compute_substrate_moisture.py
+    │       ├── apply_external_weather.py
+    │       ├── apply_passive_diffusion.py
+    │       ├── compute_new_temperature.py
+    │       ├── compute_new_humidity.py
+    │       ├── compute_energy_consume.py
+    │       ├── vent_action.py
+    │       ├── pump_action.py
+    │       ├── curtain_action.py
+    │       ├── actuate_vent.py
+    │       ├── actuate_pump.py
+    │       ├── on_light_data.py
+    │       ├── on_air_quality_data.py
+    │       ├── router_node.py
+    │       └── log_error_node.py
+    └── scenarios.yaml              # Catálogo de 7 cenários
+```
+
+---
+
+## 12. Desenvolvimento e Contribuição
+
+### 12.1 Clonar o repositório
+
+```bash
+git clone https://github.com/rondweb/SmartGreenhouse-IoT-Simulation.git
+cd SmartGreenhouse-IoT-Simulation
+```
+
+### 12.2 Criar uma branch
+
+```bash
+git checkout -b feature/leaftix-adaptation
+```
+
+### 12.3 Fazer mudanças e testar
+
+```bash
+# Executar os testes de simulação (mock MQTT)
+cd /workspace
+PYTHONPATH=src python3 test_simulator.py
+
+# Verificar importações
+PYTHONPATH=src python3 -c "from zones_generator import create_zones; print('OK')"
+```
+
+### 12.4 Commit e Push
+
+```bash
+git add .
+git commit -m "feat: adapt simulator to Leaftix GaiaOS specification"
+git push origin feature/leaftix-adaptation
+```
+
+### 12.5 Abrir Pull Request
+
+```bash
+gh pr create --title "Adapt simulator to Leaftix GaiaOS specification" \
+  --body "Implements canonical MQTT topics, agronomic physics model, deterministic scenarios, fault injection, time-warp, and Docker infrastructure."
+```
+
+---
+
+## 📄 Licença
+
+Este projeto é parte do ecossistema Leaftix — GaiaOS / BioPulse / BioStick.

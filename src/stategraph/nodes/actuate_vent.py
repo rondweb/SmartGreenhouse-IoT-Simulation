@@ -1,35 +1,51 @@
-from stategraph.state.state import State 
+"""Actuate vent: applies physical effect of ventilation on temperature,
+CO2 and RH when the vent is on."""
 
-def actuate_vent(state: State) -> State: 
-    events_to_add = []
-    steps_to_add  = []
-    # Termometro:
-    try: 
-        delta_actuator = state["delta_temp"] * state["env"]["k_fan_temp"]
-        state["thermometer"] -= delta_actuator
-    except Exception as e: 
-        events_to_add.append(f"computation error in actuate_vent (thermometer): {str(e)}")
+from __future__ import annotations
+from stategraph.state.state import State
 
-    check_temp = state["thermometer"] < state["env"]["act_threshold_temp"]
-    
-    # Qualita aria:
-    try:  
-        delta_actuator = -state["env"]["k_fan_air"] * state["air_quality"]
-        state["air_quality"] -= delta_actuator
-    except Exception as e: 
-        events_to_add.append(f"computation error in actuate_vent (air_quality): {str(e)}")
 
-    check_air_quality = state["air_quality"] > state["env"]["act_threshold_air"]
+def actuate_vent(state: State) -> State:
+    steps = []
+    events = []
 
-    # Controllo ventola
-    state["vent_on"] = check_temp or check_air_quality
+    vent_on = state.get("ventilation_on", False)
+    env = state.get("env", {})
 
-    steps_to_add.append(f"[actuate_vent] Actuation completed:\nVent: {state['vent_on']}\nTemp: {state['thermometer']}\nAir quality: {state['air_quality']}")
-    
+    air_temp = state.get("air_temp_c", 22.0)
+    co2 = state.get("co2_ppm", 600.0)
+    rh = state.get("relative_humidity_pct", 65.0)
+
+    if vent_on:
+        # Cooling toward external temp
+        ext_temp = env.get("external_temp_c", 18.0)
+        k_fan_temp = env.get("k_fan_temp", 0.02)
+        air_temp += k_fan_temp * (ext_temp - air_temp)
+
+        # CO2 reduction toward external
+        ext_co2 = env.get("external_co2_ppm", 420.0)
+        k_fan_air = env.get("k_fan_air", 0.015)
+        co2 += k_fan_air * (ext_co2 - co2)
+
+        # RH reduction toward external
+        ext_rh = env.get("external_rh_pct", 60.0)
+        rh += k_fan_temp * (ext_rh - rh)
+
+    air_temp = max(-10.0, min(50.0, air_temp))
+    co2 = max(350.0, min(2000.0, co2))
+    rh = max(10.0, min(100.0, rh))
+
+    state["air_temp_c"] = air_temp
+    state["co2_ppm"] = co2
+    state["relative_humidity_pct"] = rh
+
+    steps.append(f"[actuate_vent] vent={vent_on} T={air_temp:.2f} CO2={co2:.0f} RH={rh:.1f}")
+
     return {
-        "thermometer": state["thermometer"], 
-        "air_quality": state["air_quality"], 
-        "vent_on": state["vent_on"], 
-        "steps": steps_to_add,
-        "events": events_to_add
+        "air_temp_c": air_temp,
+        "co2_ppm": co2,
+        "relative_humidity_pct": rh,
+        "ventilation_on": vent_on,
+        "steps": steps,
+        "events": events,
     }

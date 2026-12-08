@@ -1,22 +1,30 @@
-from stategraph.state.state import State 
+"""Energy consumption: idle + vent + pump + curtain."""
 
-def compute_energy_consume(state: State) -> State: 
-    events_to_add = []
-    steps_to_add  = []
-    try: 
-        energy_consume = state["env"]["idle_power"]
-        if state["vent_on"]: 
-            energy_consume += state["env"]["power_rating_vent"]
-        if state["pump_on"]: 
-            energy_consume += state["env"]["power_rating_pump"]
-    except Exception as e: 
-        events_to_add.append(f"computation error in energy_consume: {str(e)}")
+from __future__ import annotations
+from stategraph.state.state import State
 
-    state["energy_consume"] = energy_consume
-    steps_to_add.append(f"[compute_energy_consume] Energy consumed: {state['energy_consume']}")
-    
+
+def compute_energy_consume(state: State) -> State:
+    steps = []
+    events = []
+
+    try:
+        energy = state.get("env", {}).get("idle_power", 6.3)
+        if state.get("ventilation_on", False):
+            energy += state.get("env", {}).get("power_rating_vent", 8.0)
+        if state.get("irrigation_pump_on", False):
+            energy += state.get("env", {}).get("power_rating_pump", 12.0)
+        if state.get("curtain_pct", 0) > 0:
+            energy += 2.0 * (state.get("curtain_pct", 0) / 100.0)
+
+        state["energy_wh"] = energy
+    except Exception as e:
+        events.append(f"compute_energy_consume error: {e}")
+
+    steps.append(f"[compute_energy_consume] energy={state.get('energy_wh', 6.3):.1f}Wh")
+
     return {
-        "energy_consume": state["energy_consume"], 
-        "steps": steps_to_add,
-        "events": events_to_add
+        "energy_wh": state.get("energy_wh", 6.3),
+        "steps": steps,
+        "events": events,
     }

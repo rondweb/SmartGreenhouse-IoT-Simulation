@@ -1,20 +1,20 @@
-from stategraph.state.state import State 
+from __future__ import annotations
+from stategraph.state.state import State
+
 
 def on_air_quality_data(state: State) -> State:
-    steps_to_add  = []
-    events_to_add = []
-    payload = state["payload"]
+    steps = []
+    events = []
 
-    steps_to_add.append("[Routed] Routing to: on_air_quality_data")
+    co2 = state.get("co2_ppm", 600.0)
+    payload = state.get("payload", 0.0)
+    if payload is None or not isinstance(payload, (int, float)) or payload < 400.0:
+        events.append("invalid_payload_air_quality")
 
-    if payload is None or not isinstance(payload, float) or payload < 400.: 
-        events_to_add.append("invalid_payload_air_quality")
-        return {"events": events_to_add}
-
-    state["air_quality"] = payload
-    steps_to_add.append(f"[on_air_quality_data] Updated air_quality to {state['air_quality']}")
+    steps.append(f"[on_air_quality_data] co2_ppm={co2:.0f}")
 
     return {
-        "air_quality": state["air_quality"],
-        "steps": steps_to_add,
+        "co2_ppm": float(co2),
+        "steps": steps,
+        "events": events,
     }
