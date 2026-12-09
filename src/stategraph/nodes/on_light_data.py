@@ -1,21 +1,23 @@
+from __future__ import annotations
 from stategraph.state.state import State
 
+
 def on_light_data(state: State) -> State:
-    steps_to_add  = []
-    events_to_add = []
-    payload = state["payload"]
+    steps = []
+    events = []
 
-    steps_to_add.append("[Routed] Routing to: on_light_data")
+    # Light is driven by the circadian cycle; payload from MQTT is legacy.
+    # Just ensure light_klux is present and non-negative.
+    light = state.get("light_klux", 0.0)
+    if light is None:
+        light = 0.0
+        events.append("invalid_payload_light")
 
-    if payload is None or not isinstance(payload, float): 
-        events_to_add.append("invalid_payload_light")
-        return {"events": events_to_add}
+    steps.append(f"[on_light_data] light_klux={light:.2f}")
 
-    state["light"] += payload 
-    state["light_delta"] = payload
-    steps_to_add.append(f"[on_light_data] Updated light to {state['light']}")
     return {
-        "light": state["light"], 
-        "light_delta": state["light_delta"],
-        "steps": steps_to_add,
+        "light_klux": max(0.0, light),
+        "light_delta": 0.0,
+        "steps": steps,
+        "events": events,
     }

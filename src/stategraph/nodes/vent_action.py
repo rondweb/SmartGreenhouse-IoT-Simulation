@@ -1,29 +1,30 @@
-from stategraph.state.state import State 
-from langgraph.types        import Command
-from typing                 import Literal
+"""Ventilation action node. Supports local_rules and gaiaos_controlled modes."""
 
-def vent_action(state: State) -> Command[Literal["actuate_vent", "compute_energy_consume"]]: 
-    steps_to_add = []
+from __future__ import annotations
+from stategraph.state.state import State
 
-    if state["vent_on"]: 
-        steps_to_add.append(f"[vent_action] Vent is {'on' if state['vent_on'] else 'off'}, routing to: actuate_vent\n")
-        return Command(update={}, goto="actuate_vent")
-    
-    air_quality = state["air_quality"]
-    max_air_allowed = state["env"]["max_ppm"]
 
-    temperature = state["thermometer"]
-    max_temp_allowed = state["env"]["max_temp"]
+def vent_action(state: State) -> State:
+    steps = []
+    mode = state.get("mode", "local_rules")
 
-    needs_vent_for_air  = air_quality > max_air_allowed
-    needs_vent_for_temp = temperature > max_temp_allowed
+    if mode == "gaiaos_controlled":
+        vent_on = state.get("ventilation_on", False)
+        steps.append(f"[vent_action] gaiaos_controlled vent_on={vent_on}")
+        return {"ventilation_on": vent_on, "steps": steps}
 
-    state["vent_on"] = needs_vent_for_air or needs_vent_for_temp
-    steps_to_add.append(f"[vent_action] Check completed, vent is in {'on' if state['vent_on'] else 'off'}")
-    return Command(
-        update={
-            "vent_on": state["vent_on"],
-            "steps": steps_to_add
-        }, 
-        goto = "compute_energy_consume"
-    )
+    # --- local_rules: autonomous ---
+    if state.get("ventilation_on", False):
+        steps.append("[vent_action] vent already on")
+        return {"ventilation_on": True, "steps": steps}
+
+    co2 = state.get("co2_ppm", 600.0)
+    max_air = state.get("env", {}).get("max_ppm", 900.0)
+    temperature = state.get("air_temp_c", 22.0)
+    max_temp = state.get("env", {}).get("act_threshold_temp", 30.0)
+
+    vent_on = (co2 > max_air) or (temperature > max_temp)
+    steps.append(f"[vent_action] local_rules vent_on={vent_on} "
+                 f"(T={temperature:.1f}/{max_temp:.1f}, CO2={co2:.0f}/{max_air:.0f})")
+
+    return {"ventilation_on": vent_on, "steps": steps}
