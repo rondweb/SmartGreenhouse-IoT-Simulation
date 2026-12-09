@@ -1,17 +1,21 @@
 from __future__ import annotations
 
-import math
 import json
+import math
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-from sensors.sensor import Sensor
 from actuators.actuator import Actuator
 from canonical_payload import (
-    build_payload, default_device, default_telemetry, default_actuators, default_quality_flags,
+    build_payload,
+    default_actuators,
+    default_device,
+    default_quality_flags,
+    default_telemetry,
 )
-from weather_provider import WeatherProvider, WeatherSnapshot
+from sensors.sensor import Sensor
 from stategraph.nodes import register_zone_state
+from weather_provider import WeatherProvider, WeatherSnapshot
 
 
 class Zone:
@@ -49,7 +53,9 @@ class Zone:
 
         # Sensor / actuator dictionaries
         self.sensors: Dict[str, Sensor] = {s.get_sensortype(): s for s in sensors}
-        self.actuators: Dict[str, Actuator] = {a.get_actuatortype(): a for a in actuators}
+        self.actuators: Dict[str, Actuator] = {
+            a.get_actuatortype(): a for a in actuators
+        }
 
         # Simulation clock & control mode
         self.simulated_ts: datetime = datetime.now(timezone.utc).replace(
@@ -64,7 +70,9 @@ class Zone:
         self._cmd_curtain: Optional[int] = None
 
         # Weather provider
-        self.weather: WeatherProvider = WeatherProvider(mode="synthetic", profile="mediterranean")
+        self.weather: WeatherProvider = WeatherProvider(
+            mode="synthetic", profile="mediterranean"
+        )
 
         # Fault injector (set externally by scenario runner)
         self.fault_injector = None
@@ -100,17 +108,27 @@ class Zone:
         """Merge agronomic coefficients from sensor configs."""
         self.env = {
             # Thermal
-            "k_temp": 0.4, "k_fan": 0.02, "act_threshold_temp": 30.0,
-            "min_temp": 18.0, "max_temp": 32.0,
+            "k_temp": 0.4,
+            "k_fan": 0.02,
+            "act_threshold_temp": 30.0,
+            "min_temp": 18.0,
+            "max_temp": 32.0,
             # Humidity
-            "evap_coeff": 0.10, "evap_offset": 1.5,
-            "act_threshold_humidity": 60.0, "min_hum": 50.0, "max_hum": 80.0,
+            "evap_coeff": 0.10,
+            "evap_offset": 1.5,
+            "act_threshold_humidity": 60.0,
+            "min_hum": 50.0,
+            "max_hum": 80.0,
             # CO2 / air
-            "min_ppm": 400.0, "max_ppm": 1300.0, "k_air": 0.03, "k_fan_air": 0.015,
+            "min_ppm": 400.0,
+            "max_ppm": 1300.0,
+            "k_air": 0.03,
+            "k_fan_air": 0.015,
             "act_threshold_air": 900.0,
             # Energy
             "idle_power": 6.3,
-            "power_rating_vent": 8.0, "power_rating_pump": 12.0,
+            "power_rating_vent": 8.0,
+            "power_rating_pump": 12.0,
             # Agronomic
             "ppfd_per_klux": 18.0,
             "leaf_temp_coeff": 0.15,
@@ -127,10 +145,23 @@ class Zone:
         # Override from actual sensor configs if present
         for stype, sensor in self.sensors.items():
             sd = sensor.to_dict()
-            for key in ("k", "k_fan", "act_threshold", "min_temp", "max_temp",
-                        "evap_coeff", "evap_offset", "pump_gain", "min_hum",
-                        "max_hum", "min_ppm", "max_ppm", "k_fan_air",
-                        "act_threshold_air", "idle_power"):
+            for key in (
+                "k",
+                "k_fan",
+                "act_threshold",
+                "min_temp",
+                "max_temp",
+                "evap_coeff",
+                "evap_offset",
+                "pump_gain",
+                "min_hum",
+                "max_hum",
+                "min_ppm",
+                "max_ppm",
+                "k_fan_air",
+                "act_threshold_air",
+                "idle_power",
+            ):
                 if key in sd:
                     self.env[key] = sd[key]
         # Actuator power ratings
@@ -150,8 +181,11 @@ class Zone:
 
     # -------------------------------------------------------------- circadian
     def apply_circadian_cycle(self) -> Dict[str, float]:
-        hour = self.simulated_ts.hour + self.simulated_ts.minute / 60.0 + \
-               self.simulated_ts.second / 3600.0
+        hour = (
+            self.simulated_ts.hour
+            + self.simulated_ts.minute / 60.0
+            + self.simulated_ts.second / 3600.0
+        )
         env = self.env
         photoperiod_h = 16.0
         light_start = 6.0
@@ -229,8 +263,9 @@ class Zone:
         self._cmd_curtain = None
 
     # -------------------------------------------------------------- physics step
-    def step(self, cycle_seconds: float, mqtt_manager=None,
-             scenario_id: str = "nominal") -> Dict[str, Any]:
+    def step(
+        self, cycle_seconds: float, mqtt_manager=None, scenario_id: str = "nominal"
+    ) -> Dict[str, Any]:
         self.advance_time(cycle_seconds)
         circadian = self.apply_circadian_cycle()
         self.env["light_klux"] = circadian["light_klux"]
@@ -257,11 +292,16 @@ class Zone:
         self._last_publish_ts = self.simulated_ts
 
         # Register state for passive diffusion neighbor lookups
-        register_zone_state(self.zone_id, {
-            "air_temp_c": self._last_derived.get("air_temp_c", 22.0),
-            "relative_humidity_pct": self._last_derived.get("relative_humidity_pct", 65.0),
-            "co2_ppm": self._last_derived.get("co2_ppm", 600.0),
-        })
+        register_zone_state(
+            self.zone_id,
+            {
+                "air_temp_c": self._last_derived.get("air_temp_c", 22.0),
+                "relative_humidity_pct": self._last_derived.get(
+                    "relative_humidity_pct", 65.0
+                ),
+                "co2_ppm": self._last_derived.get("co2_ppm", 600.0),
+            },
+        )
 
         return {
             "telemetry": telemetry,
@@ -273,7 +313,9 @@ class Zone:
             },
         }
 
-    def _run_graph(self, circadian: Dict[str, float], weather: WeatherSnapshot) -> Dict[str, Any]:
+    def _run_graph(
+        self, circadian: Dict[str, float], weather: WeatherSnapshot
+    ) -> Dict[str, Any]:
         """Invoke the LangGraph physics for this zone."""
         if self._graph is None:
             return {}
@@ -298,12 +340,25 @@ class Zone:
             "timestamp": self.simulated_ts.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
             "light_klux": circadian["light_klux"],
             "light_delta": 0.0,
-            "ppfd_umol_m2_s": self.env.get("ppfd_per_klux", 18.0) * circadian["light_klux"],
-            "air_temp_c": self.state.get("thermometer", [22.0])[-1] if self.state.get("thermometer") else 22.0,
+            "ppfd_umol_m2_s": self.env.get("ppfd_per_klux", 18.0)
+            * circadian["light_klux"],
+            "air_temp_c": (
+                self.state.get("thermometer", [22.0])[-1]
+                if self.state.get("thermometer")
+                else 22.0
+            ),
             "delta_temp": 0.0,
             "leaf_temp_c": 22.0,
-            "co2_ppm": self.state.get("air_quality", [650.0])[-1] if self.state.get("air_quality") else 650.0,
-            "relative_humidity_pct": self.state.get("humidity", [65.0])[-1] if self.state.get("humidity") else 65.0,
+            "co2_ppm": (
+                self.state.get("air_quality", [650.0])[-1]
+                if self.state.get("air_quality")
+                else 650.0
+            ),
+            "relative_humidity_pct": (
+                self.state.get("humidity", [65.0])[-1]
+                if self.state.get("humidity")
+                else 65.0
+            ),
             "substrate_moisture_pct": self.substrate_moisture_pct,
             "evaporation_rate": 0.0,
             "dew_point_c": 12.0,
@@ -327,7 +382,10 @@ class Zone:
         }
 
         # Merge with any persisted state
-        if thread_id in initialized_states and initialized_states[thread_id] is not None:
+        if (
+            thread_id in initialized_states
+            and initialized_states[thread_id] is not None
+        ):
             prev = initialized_states[thread_id]
             for k, v in initial_state.items():
                 if k not in prev or prev[k] in (None, "", 0.0, 0, [], {}):
@@ -337,7 +395,9 @@ class Zone:
 
         # Invoke graph
         try:
-            result = self._graph.invoke(initial_state, self._graph_config, stream_mode="values")
+            result = self._graph.invoke(
+                initial_state, self._graph_config, stream_mode="values"
+            )
         except Exception as e:
             print(f"[GRAPH] invoke error for {self.zone_id}: {e}")
             result = initial_state
@@ -346,17 +406,43 @@ class Zone:
 
     # -------------------------------------------------------------- derived
     def _compute_derived(self, graph_result: Dict[str, Any]) -> None:
-        air_temp = graph_result.get("air_temp_c",
-                     self.state.get("thermometer", [22.0])[-1] if self.state.get("thermometer") else 22.0)
-        rh = graph_result.get("relative_humidity_pct",
-                     self.state.get("humidity", [65.0])[-1] if self.state.get("humidity") else 65.0)
+        air_temp = graph_result.get(
+            "air_temp_c",
+            (
+                self.state.get("thermometer", [22.0])[-1]
+                if self.state.get("thermometer")
+                else 22.0
+            ),
+        )
+        rh = graph_result.get(
+            "relative_humidity_pct",
+            (
+                self.state.get("humidity", [65.0])[-1]
+                if self.state.get("humidity")
+                else 65.0
+            ),
+        )
         light_klux = graph_result.get("light_klux", self.env.get("light_klux", 10.0))
-        co2 = graph_result.get("co2_ppm",
-                     self.state.get("air_quality", [650.0])[-1] if self.state.get("air_quality") else 650.0)
-        substrate = graph_result.get("substrate_moisture_pct", self.substrate_moisture_pct)
-        ventilation = graph_result.get("ventilation_on", self.actuators["vent"].actuator_type.is_on())
-        pump = graph_result.get("irrigation_pump_on", self.actuators["pump"].actuator_type.is_on())
-        curtain = graph_result.get("curtain_pct", self.actuators["curtain"].actuator_type.pct)
+        co2 = graph_result.get(
+            "co2_ppm",
+            (
+                self.state.get("air_quality", [650.0])[-1]
+                if self.state.get("air_quality")
+                else 650.0
+            ),
+        )
+        substrate = graph_result.get(
+            "substrate_moisture_pct", self.substrate_moisture_pct
+        )
+        ventilation = graph_result.get(
+            "ventilation_on", self.actuators["vent"].actuator_type.is_on()
+        )
+        pump = graph_result.get(
+            "irrigation_pump_on", self.actuators["pump"].actuator_type.is_on()
+        )
+        curtain = graph_result.get(
+            "curtain_pct", self.actuators["curtain"].actuator_type.pct
+        )
 
         env = self.env
         ppfd_per_klux = env.get("ppfd_per_klux", 18.0)
@@ -415,7 +501,9 @@ class Zone:
             "curtain_pct": int(curtain),
         }
 
-    def _update_substrate_moisture(self, pump_on: bool, vent_on: bool, rh: float, temp: float) -> None:
+    def _update_substrate_moisture(
+        self, pump_on: bool, vent_on: bool, rh: float, temp: float
+    ) -> None:
         env = self.env
         drain = env.get("substrate_drain_coeff", 0.02)
         evap_coeff = env.get("substrate_evap_coeff", 0.01)
@@ -444,7 +532,9 @@ class Zone:
         actual_vp = svp * (rh_pct / 100.0)
         if actual_vp <= 0:
             return air_temp_c - 20.0
-        return (237.3 * math.log(actual_vp / 0.61078)) / (17.27 - math.log(actual_vp / 0.61078))
+        return (237.3 * math.log(actual_vp / 0.61078)) / (
+            17.27 - math.log(actual_vp / 0.61078)
+        )
 
     # -------------------------------------------------------------- telemetry
     def publish_telemetry(self, mqtt_manager, scenario_id: str = "nominal") -> None:
@@ -462,7 +552,11 @@ class Zone:
             device=device,
             timestamp=self.simulated_ts,
             telemetry=self._last_derived,
-            actuators=self._last_actuators if hasattr(self, "_last_actuators") else self._get_actuator_states(),
+            actuators=(
+                self._last_actuators
+                if hasattr(self, "_last_actuators")
+                else self._get_actuator_states()
+            ),
             quality_flags=default_quality_flags(),
         )
         mqtt_manager.publish(topic, json.dumps(payload))
@@ -483,7 +577,9 @@ class Zone:
         }
         mqtt_manager.publish(topic, json.dumps(status))
 
-    def publish_ack(self, mqtt_manager, command: Dict[str, Any], accepted: bool = True) -> None:
+    def publish_ack(
+        self, mqtt_manager, command: Dict[str, Any], accepted: bool = True
+    ) -> None:
         topic = f"leaftix/{self.tenant_id}/{self.site_id}/{self.zone_id}/actuators/ack"
         ack = {
             "schema_version": "1.0.0",
@@ -518,15 +614,19 @@ class Zone:
 
     @classmethod
     def from_dict(cls, data: dict) -> "Zone":
-        from sensors.sensor import Sensor
         from actuators.actuator import Actuator
-        from factories.sensor_factory import SENSOR_REGISTRY
         from factories.actuator_factory import ACTUATOR_REGISTRY
+        from factories.sensor_factory import SENSOR_REGISTRY
+        from sensors.sensor import Sensor
 
-        sensors = [Sensor(SENSOR_REGISTRY[s["sensor_type"]].from_dict(s["state"]))
-                   for s in data["sensors"].values()]
-        actuators = [Actuator(ACTUATOR_REGISTRY[a["actuator_type"]].from_dict(a["state"]))
-                     for a in data["actuators"].values()]
+        sensors = [
+            Sensor(SENSOR_REGISTRY[s["sensor_type"]].from_dict(s["state"]))
+            for s in data["sensors"].values()
+        ]
+        actuators = [
+            Actuator(ACTUATOR_REGISTRY[a["actuator_type"]].from_dict(a["state"]))
+            for a in data["actuators"].values()
+        ]
 
         return cls(
             name=data["name"],

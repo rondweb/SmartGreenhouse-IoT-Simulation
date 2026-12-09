@@ -28,7 +28,9 @@ def build_initial_state(zone_name: str) -> dict:
         "leaf_temp_c": 22.0,
         "co2_ppm": sensors.get("air_quality", {}).get("state", 650.0),
         "relative_humidity_pct": sensors.get("humidity", {}).get("state", 65.0),
-        "substrate_moisture_pct": sensors.get("substrate_moisture", {}).get("state", 65.0),
+        "substrate_moisture_pct": sensors.get("substrate_moisture", {}).get(
+            "state", 65.0
+        ),
         "evaporation_rate": 0.0,
         "dew_point_c": 12.0,
         "vpd_kpa": 0.8,

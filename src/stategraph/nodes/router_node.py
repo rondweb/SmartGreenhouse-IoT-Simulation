@@ -1,4 +1,5 @@
-from stategraph.state.state import State 
+from stategraph.state.state import State
+
 
 def router_route(state: State):
     match state["type"]:

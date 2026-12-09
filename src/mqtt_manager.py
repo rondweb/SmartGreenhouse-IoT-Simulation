@@ -51,12 +51,14 @@ class MqttManager:
     # -------------------------------------------------------------- lifecycle
     def start_async_loop(self):
         import asyncio
+
         self.loop = asyncio.new_event_loop()
         self.loop_thread = threading.Thread(target=self._run_loop, daemon=True)
         self.loop_thread.start()
 
     def _run_loop(self):
         import asyncio
+
         asyncio.set_event_loop(self.loop)
         self.loop.run_forever()
 
@@ -64,7 +66,9 @@ class MqttManager:
     def receive_zones_map(self, zones):
         self.zones = zones
 
-    def register_actuator_cmd_callback(self, zone_id: str, callback: Callable[[Dict], None]):
+    def register_actuator_cmd_callback(
+        self, zone_id: str, callback: Callable[[Dict], None]
+    ):
         """Register a callback to handle actuator commands for a zone."""
         self._actuator_cmd_callbacks[zone_id] = callback
 
@@ -93,7 +97,12 @@ class MqttManager:
         # Route actuator commands
         parts = msg.topic.split("/")
         # leaftix / tenant / site / zone / actuators / cmd
-        if len(parts) == 6 and parts[0] == "leaftix" and parts[4] == "actuators" and parts[5] == "cmd":
+        if (
+            len(parts) == 6
+            and parts[0] == "leaftix"
+            and parts[4] == "actuators"
+            and parts[5] == "cmd"
+        ):
             zone_id = parts[3]
             callback = self._actuator_cmd_callbacks.get(zone_id)
             if callback:
@@ -125,7 +134,9 @@ class MqttManager:
 
         print(f"[MQTT] Connecting to {self.broker_address}:{self.broker_port}...")
         try:
-            self.client.connect(self.broker_address, self.broker_port, self.keep_alive_interval)
+            self.client.connect(
+                self.broker_address, self.broker_port, self.keep_alive_interval
+            )
             self.client.loop_start()  # background network thread
         except Exception as e:
             print(f"[MQTT] Connection error: {e}")

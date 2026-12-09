@@ -52,7 +52,9 @@ class ScenarioRunner:
         self._catalog: Dict[str, Dict] = {}
         # Resolve path: try as-is, then relative to module directory
         if not os.path.exists(self.scenarios_path):
-            alt = os.path.join(os.path.dirname(os.path.abspath(__file__)), scenarios_path)
+            alt = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)), scenarios_path
+            )
             if os.path.exists(alt):
                 self.scenarios_path = alt
         self._load()

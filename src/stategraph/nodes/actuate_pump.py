@@ -2,6 +2,7 @@
 and a small RH gain."""
 
 from __future__ import annotations
+
 from stategraph.state.state import State
 
 

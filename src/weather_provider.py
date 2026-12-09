@@ -18,7 +18,7 @@ import json
 import math
 import os
 from dataclasses import dataclass, field
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
 
@@ -71,7 +71,9 @@ class WeatherProvider:
 
     def _get_replay(self, simulated_ts: datetime) -> WeatherSnapshot:
         if not self._replay_series:
-            return WeatherSnapshot(temp_c=20.0, rh_pct=60.0, co2_ppm=420.0, timestamp=simulated_ts)
+            return WeatherSnapshot(
+                temp_c=20.0, rh_pct=60.0, co2_ppm=420.0, timestamp=simulated_ts
+            )
         # Round-robin / nearest match by epoch seconds offset
         offset = int((simulated_ts - self.base_timestamp).total_seconds())
         idx = offset % len(self._replay_series)
@@ -86,36 +88,140 @@ class WeatherProvider:
     def _get_synthetic(self, simulated_ts: datetime) -> WeatherSnapshot:
         """Parametric climatic profiles keyed by time-of-day and season."""
         # Normalize to a 24-hour cycle for the diurnal component
-        hour = simulated_ts.hour + simulated_ts.minute / 60.0 + simulated_ts.second / 3600.0
+        hour = (
+            simulated_ts.hour
+            + simulated_ts.minute / 60.0
+            + simulated_ts.second / 3600.0
+        )
 
         profiles = {
             "montreal_winter": {
-                "temp_base": -5.0, "temp_amp": 8.0,   # cold, dry
-                "rh_base": 65.0, "rh_amp": 15.0,
+                "temp_base": -5.0,
+                "temp_amp": 8.0,  # cold, dry
+                "rh_base": 65.0,
+                "rh_amp": 15.0,
                 "co2_base": 420.0,
-                "temp_phase": 14.0,   # coldest around dawn, warmest mid-afternoon
+                "temp_phase": 14.0,  # coldest around dawn, warmest mid-afternoon
                 "rh_phase": 2.0,
             },
             "summer_humid": {
-                "temp_base": 26.0, "temp_amp": 7.0,
-                "rh_base": 75.0, "rh_amp": 12.0,
+                "temp_base": 26.0,
+                "temp_amp": 7.0,
+                "rh_base": 75.0,
+                "rh_amp": 12.0,
                 "co2_base": 430.0,
                 "temp_phase": 15.0,
                 "rh_phase": 3.0,
             },
             "cold_front": {
-                "temp_base": 0.0, "temp_amp": 5.0,
-                "rh_base": 85.0, "rh_amp": 10.0,
+                "temp_base": 0.0,
+                "temp_amp": 5.0,
+                "rh_base": 85.0,
+                "rh_amp": 10.0,
                 "co2_base": 410.0,
                 "temp_phase": 14.0,
                 "rh_phase": 2.0,
             },
             "mediterranean": {
-                "temp_base": 18.0, "temp_amp": 10.0,
-                "rh_base": 55.0, "rh_amp": 20.0,
+                "temp_base": 18.0,
+                "temp_amp": 10.0,
+                "rh_base": 55.0,
+                "rh_amp": 20.0,
                 "co2_base": 420.0,
                 "temp_phase": 15.0,
                 "rh_phase": 3.0,
+            },
+            # --- Brasil (localidades reais) ---
+            "sao_paulo": {
+                "temp_base": 21.0,
+                "temp_amp": 8.0,
+                "rh_base": 70.0,
+                "rh_amp": 18.0,
+                "co2_base": 430.0,
+                "temp_phase": 15.0,
+                "rh_phase": 3.0,
+            },
+            "rio_de_janeiro": {
+                "temp_base": 25.0,
+                "temp_amp": 6.0,
+                "rh_base": 78.0,
+                "rh_amp": 12.0,
+                "co2_base": 430.0,
+                "temp_phase": 15.0,
+                "rh_phase": 3.0,
+            },
+            "manaus": {
+                "temp_base": 27.0,
+                "temp_amp": 3.0,
+                "rh_base": 85.0,
+                "rh_amp": 8.0,
+                "co2_base": 420.0,
+                "temp_phase": 14.0,
+                "rh_phase": 2.0,
+            },
+            "porto_alegre": {
+                "temp_base": 17.0,
+                "temp_amp": 9.0,
+                "rh_base": 75.0,
+                "rh_amp": 20.0,
+                "co2_base": 420.0,
+                "temp_phase": 14.0,
+                "rh_phase": 2.0,
+            },
+            "salvador": {
+                "temp_base": 26.0,
+                "temp_amp": 4.0,
+                "rh_base": 80.0,
+                "rh_amp": 10.0,
+                "co2_base": 430.0,
+                "temp_phase": 15.0,
+                "rh_phase": 3.0,
+            },
+            "brasilia": {
+                "temp_base": 20.0,
+                "temp_amp": 11.0,
+                "rh_base": 60.0,
+                "rh_amp": 25.0,
+                "co2_base": 430.0,
+                "temp_phase": 15.0,
+                "rh_phase": 3.0,
+            },
+            # --- Canadá (localidades reais) ---
+            "toronto": {
+                "temp_base": 10.0,
+                "temp_amp": 10.0,
+                "rh_base": 70.0,
+                "rh_amp": 15.0,
+                "co2_base": 420.0,
+                "temp_phase": 14.0,
+                "rh_phase": 2.0,
+            },
+            "vancouver": {
+                "temp_base": 11.0,
+                "temp_amp": 6.0,
+                "rh_base": 80.0,
+                "rh_amp": 10.0,
+                "co2_base": 420.0,
+                "temp_phase": 14.0,
+                "rh_phase": 2.0,
+            },
+            "winnipeg": {
+                "temp_base": -8.0,
+                "temp_amp": 10.0,
+                "rh_base": 70.0,
+                "rh_amp": 15.0,
+                "co2_base": 410.0,
+                "temp_phase": 14.0,
+                "rh_phase": 2.0,
+            },
+            "yellowknife": {
+                "temp_base": -15.0,
+                "temp_amp": 8.0,
+                "rh_base": 65.0,
+                "rh_amp": 12.0,
+                "co2_base": 410.0,
+                "temp_phase": 14.0,
+                "rh_phase": 2.0,
             },
         }
 

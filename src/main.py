@@ -23,12 +23,17 @@ from typing import Dict, Optional
 # Ensure src is on the path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from zones_generator import create_zones
-from mqtt_manager import MqttManager
-from stategraph.stategraph_builder import build_stategraph
-from scenario_runner import ScenarioRunner
+from canonical_payload import (
+    default_actuators,
+    default_device,
+    default_quality_flags,
+    default_telemetry,
+)
 from fault_injector import FaultInjector
-from canonical_payload import default_device, default_telemetry, default_actuators, default_quality_flags
+from mqtt_manager import MqttManager
+from scenario_runner import ScenarioRunner
+from stategraph.stategraph_builder import build_stategraph
+from zones_generator import create_zones
 
 
 # --------------------------------------------------------------------------- #
@@ -60,6 +65,7 @@ class LeaftixSimulator:
         self.graph = build_stategraph()
         # Wire graph into each zone
         from stategraph.connection.route_sensor_data import initialized_states
+
         for zone_id, zone in self.zones.items():
             config = {"configurable": {"thread_id": zone_id}}
             zone.set_graph(self.graph, config)
@@ -101,6 +107,7 @@ class LeaftixSimulator:
             zone.apply_actuator_command(cmd)
             # Publish acknowledgment
             self.mqtt.publish_ack(zone_id, cmd, accepted=True)
+
         return callback
 
     # ------------------------------------------------------------------ lifecycle
@@ -150,6 +157,7 @@ class LeaftixSimulator:
                 battery_pct=zone.battery_pct,
             )
             from canonical_payload import build_payload
+
             payload = build_payload(
                 scenario_id=self.scenario_id,
                 device=device,
@@ -167,7 +175,8 @@ class LeaftixSimulator:
                 "device_id": zone.device_id,
                 "zone_id": zone.zone_id,
                 "online": True,
-                "timestamp": zone.simulated_ts.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+                "timestamp": zone.simulated_ts.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
+                + "Z",
                 "rssi_dbm": zone.rssi_dbm,
                 "battery_pct": zone.battery_pct,
                 "mode": zone.mode,
@@ -204,8 +213,10 @@ class LeaftixSimulator:
         self.running = True
         cycle_count = 0
 
-        print(f"[INFO] Simulator started: scenario={self.scenario_id} "
-              f"time_scale={self.time_scale}x cycle={self.cycle_seconds}s")
+        print(
+            f"[INFO] Simulator started: scenario={self.scenario_id} "
+            f"time_scale={self.time_scale}x cycle={self.cycle_seconds}s"
+        )
 
         def signal_handler(signum, frame):
             self.running = False
@@ -263,8 +274,8 @@ class LeaftixSimulator:
 # --------------------------------------------------------------------------- #
 def start_control_api(sim: LeaftixSimulator, port: int = 8085):
     """Start a FastAPI control API on a background thread."""
-    from fastapi import FastAPI
     import uvicorn
+    from fastapi import FastAPI
 
     app = FastAPI(title="Leaftix Simulator Control API")
 
@@ -318,17 +329,27 @@ def main():
     import argparse
 
     parser = argparse.ArgumentParser(description="Leaftix IoT Simulator")
-    parser.add_argument("--scenario", default="01_nominal_microgreens",
-                        help="Scenario ID to run")
-    parser.add_argument("--time-scale", type=float, default=60.0,
-                        help="Time acceleration factor (1=realtime)")
-    parser.add_argument("--cycle", type=float, default=1.0,
-                        help="Real seconds between publish cycles")
+    parser.add_argument(
+        "--scenario", default="01_nominal_microgreens", help="Scenario ID to run"
+    )
+    parser.add_argument(
+        "--time-scale",
+        type=float,
+        default=60.0,
+        help="Time acceleration factor (1=realtime)",
+    )
+    parser.add_argument(
+        "--cycle", type=float, default=1.0, help="Real seconds between publish cycles"
+    )
     parser.add_argument("--broker", default="localhost", help="MQTT broker host")
     parser.add_argument("--port", type=int, default=1883, help="MQTT broker port")
     parser.add_argument("--api-port", type=int, default=8085, help="Control API port")
-    parser.add_argument("--cycles", type=int, default=None,
-                        help="Number of cycles then exit (default: run forever)")
+    parser.add_argument(
+        "--cycles",
+        type=int,
+        default=None,
+        help="Number of cycles then exit (default: run forever)",
+    )
     parser.add_argument("--no-api", action="store_true", help="Disable control API")
     args = parser.parse_args()
 

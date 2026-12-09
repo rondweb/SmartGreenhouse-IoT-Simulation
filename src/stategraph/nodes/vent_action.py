@@ -1,6 +1,7 @@
 """Ventilation action node. Supports local_rules and gaiaos_controlled modes."""
 
 from __future__ import annotations
+
 from stategraph.state.state import State
 
 
@@ -24,7 +25,9 @@ def vent_action(state: State) -> State:
     max_temp = state.get("env", {}).get("act_threshold_temp", 30.0)
 
     vent_on = (co2 > max_air) or (temperature > max_temp)
-    steps.append(f"[vent_action] local_rules vent_on={vent_on} "
-                 f"(T={temperature:.1f}/{max_temp:.1f}, CO2={co2:.0f}/{max_air:.0f})")
+    steps.append(
+        f"[vent_action] local_rules vent_on={vent_on} "
+        f"(T={temperature:.1f}/{max_temp:.1f}, CO2={co2:.0f}/{max_air:.0f})"
+    )
 
     return {"ventilation_on": vent_on, "steps": steps}

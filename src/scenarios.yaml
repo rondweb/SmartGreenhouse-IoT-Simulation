@@ -113,3 +113,673 @@ scenarios:
         actuator: "ventilation"
         start_t_min: 30
         end_t_min: 150
+
+  # ---------------------------------------------------------------------------
+  # Nominal cycles by region (Brazil & Canada)
+  # ---------------------------------------------------------------------------
+
+  08_nominal_sao_paulo_brazil:
+    description: >-
+      Stable diurnal/nocturnal cycle within ideal microgreens range for Sao
+      Paulo, Brazil (subtropical, moderate humidity).
+    random_seed: 29
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "sao_paulo"
+    duration_minutes: 1440        # 24 simulated hours
+    events: []
+
+  09_nominal_toronto_canada:
+    description: >-
+      Stable diurnal/nocturnal cycle within ideal microgreens range for
+      Toronto, Canada (humid continental, four seasons).
+    random_seed: 31
+    crop_profile: "microgreens_radish"
+    zone_id: "zone-b"
+    weather_profile: "toronto"
+    duration_minutes: 1440        # 24 simulated hours
+    events: []
+
+  10_nominal_vancouver_canada:
+    description: >-
+      Stable diurnal/nocturnal cycle within ideal microgreens range for
+      Vancouver, Canada (oceanic coastal, mild and humid).
+    random_seed: 37
+    crop_profile: "microgreens_pea"
+    zone_id: "zone-c"
+    weather_profile: "vancouver"
+    duration_minutes: 1440        # 24 simulated hours
+    events: []
+
+  11_nominal_manaus_amazon_brazil:
+    description: >-
+      Stable diurnal/nocturnal cycle within ideal microgreens range for
+      Manaus, Brazil (Amazon, hot and humid with minimal diurnal variation).
+    random_seed: 41
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-d"
+    weather_profile: "manaus"
+    duration_minutes: 1440        # 24 simulated hours
+    events: []
+
+  # ---------------------------------------------------------------------------
+  # Fungal pressure / disease scenarios
+  # ---------------------------------------------------------------------------
+
+  12_botrytis_sao_paulo_humid_night:
+    description: >-
+      Nighttime temperature drop in Sao Paulo with RH > 88%, VPD < 0.4 kPa and
+      leaf temperature approx. dew point for > 3 simulated hours -> Botrytis
+      cinerea risk.
+    random_seed: 43
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "sao_paulo"
+    duration_minutes: 480         # 8 simulated hours
+    events:
+      - t_min: 60
+        type: "set_weather_profile"
+        profile: "sao_paulo"
+      - t_min: 180
+        type: "force_high_humidity"
+        rh_pct: 92.0
+
+  14_downy_mildew_high_humidity_warm:
+    description: >-
+      Warm and very humid conditions (Manaus, Amazon) with RH > 90% and T >
+      25 C -> downy mildew pressure on leafy microgreens.
+    random_seed: 47
+    crop_profile: "microgreens_pea"
+    zone_id: "zone-d"
+    weather_profile: "manaus"
+    duration_minutes: 480         # 8 simulated hours
+    events:
+      - t_min: 30
+        type: "set_weather_profile"
+        profile: "manaus"
+      - t_min: 150
+        type: "force_high_humidity"
+        rh_pct: 95.0
+
+  15_leaf_condensation_dew_point:
+    description: >-
+      Leaf condensation scenario: air temperature falling while RH rises until
+      leaf temperature approaches the dew point, triggering condensation and
+      fungal spore germination risk.
+    random_seed: 53
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "cold_front"
+    duration_minutes: 360         # 6 simulated hours
+    events:
+      - t_min: 60
+        type: "set_weather_profile"
+        profile: "cold_front"
+      - t_min: 120
+        type: "force_high_humidity"
+        rh_pct: 95.0
+
+  # ---------------------------------------------------------------------------
+  # Thermal stress (heat and cold)
+  # ---------------------------------------------------------------------------
+
+  16_heatwave_rio_de_janeiro_summer:
+    description: >-
+      Heatwave in Rio de Janeiro (T > 32 C, VPD > 1.8 kPa) with fast substrate
+      moisture drop -> thermal + water stress.
+    random_seed: 59
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "rio_de_janeiro"
+    duration_minutes: 360         # 6 simulated hours
+    events:
+      - t_min: 30
+        type: "set_weather_profile"
+        profile: "rio_de_janeiro"
+      - t_min: 90
+        type: "light_spike"
+        klux: 45.0
+
+  17_heatwave_manaus_extreme:
+    description: >-
+      Extreme heat in Manaus (T > 33 C, high humidity + high VPD) -> double
+      thermal and hydric stress, high transpiration and rapid substrate
+      dry-out.
+    random_seed: 61
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-d"
+    weather_profile: "manaus"
+    duration_minutes: 360         # 6 simulated hours
+    events:
+      - t_min: 30
+        type: "set_weather_profile"
+        profile: "manaus"
+      - t_min: 90
+        type: "light_spike"
+        klux: 50.0
+
+  18_cold_snap_winnipeg_winter:
+    description: >-
+      Cold snap in Winnipeg, Canada (external T < -15 C) -> risk of indoor
+      temperature approaching freezing, heating insufficient.
+    random_seed: 67
+    crop_profile: "microgreens_radish"
+    zone_id: "zone-b"
+    weather_profile: "winnipeg"
+    duration_minutes: 480         # 8 simulated hours
+    events:
+      - t_min: 60
+        type: "set_weather_profile"
+        profile: "winnipeg"
+
+  19_cold_snap_yellowknife_subarctic:
+    description: >-
+      Extreme sub-arctic cold in Yellowknife, Canada (external T < -25 C) ->
+      critical risk of pipe/sensor freezing and crop loss.
+    random_seed: 71
+    crop_profile: "microgreens_radish"
+    zone_id: "zone-b"
+    weather_profile: "yellowknife"
+    duration_minutes: 480         # 8 simulated hours
+    events:
+      - t_min: 60
+        type: "set_weather_profile"
+        profile: "yellowknife"
+
+  20_frost_risk_porto_alegre_winter:
+    description: >-
+      Frost risk in Porto Alegre, Brazil (nighttime T near 0 C, high RH) ->
+      risk of leaf frost damage on sensitive microgreens.
+    random_seed: 73
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "porto_alegre"
+    duration_minutes: 480         # 8 simulated hours
+    events:
+      - t_min: 60
+        type: "set_weather_profile"
+        profile: "porto_alegre"
+      - t_min: 180
+        type: "force_high_humidity"
+        rh_pct: 90.0
+
+  # ---------------------------------------------------------------------------
+  # VPD extremes
+  # ---------------------------------------------------------------------------
+
+  21_vpd_high_dry_brasilia:
+    description: >-
+      Very high VPD (> 2.2 kPa) in Brasilia (dry plateau climate) -> high
+      transpiration, rapid substrate drying, water stress.
+    random_seed: 79
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-c"
+    weather_profile: "brasilia"
+    duration_minutes: 360         # 6 simulated hours
+    events:
+      - t_min: 60
+        type: "set_weather_profile"
+        profile: "brasilia"
+
+  22_vpd_low_stagnant_air:
+    description: >-
+      Very low VPD (< 0.3 kPa) in Vancouver (humid, stagnant air) -> suppressed
+      transpiration, high disease pressure, poor nutrient transport.
+    random_seed: 83
+    crop_profile: "microgreens_pea"
+    zone_id: "zone-c"
+    weather_profile: "vancouver"
+    duration_minutes: 360         # 6 simulated hours
+    events:
+      - t_min: 30
+        type: "set_weather_profile"
+        profile: "vancouver"
+      - t_min: 120
+        type: "force_high_humidity"
+        rh_pct: 88.0
+
+  # ---------------------------------------------------------------------------
+  # Light / photoperiod scenarios
+  # ---------------------------------------------------------------------------
+
+  23_light_failure_photoperiod:
+    description: >-
+      Lighting failure during the photoperiod (blackout, PPFD = 0) for several
+      hours -> etiolation risk and growth stall.
+    random_seed: 89
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 360         # 6 simulated hours
+    events:
+      - t_min: 120
+        type: "light_spike"
+        klux: 0.0
+
+  24_light_spike_burn_risk:
+    description: >-
+      Intense light spike (60 klux) -> risk of leaf burn, elevated leaf
+      temperature, increased transpiration.
+    random_seed: 97
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 360         # 6 simulated hours
+    events:
+      - t_min: 30
+        type: "set_weather_profile"
+        profile: "mediterranean"
+      - t_min: 90
+        type: "light_spike"
+        klux: 60.0
+
+  25_curtain_stuck_closed_light_stress:
+    description: >-
+      Curtain stuck closed during the day -> light deficit, etiolation,
+      stretched seedlings, poor color development.
+    random_seed: 101
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 360         # 6 simulated hours
+    events:
+      - t_min: 30
+        type: "set_weather_profile"
+        profile: "mediterranean"
+    faults:
+      - kind: "actuator_ineffective"
+        actuator: "curtain"
+        start_t_min: 30
+        end_t_min: 300
+
+  # ---------------------------------------------------------------------------
+  # Water / irrigation scenarios
+  # ---------------------------------------------------------------------------
+
+  26_irrigation_failure_substrate_dryout:
+    description: >-
+      Irrigation pump inoperative -> substrate dries out progressively ->
+      hydric stress, wilt, growth arrest.
+    random_seed: 103
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 480         # 8 simulated hours
+    faults:
+      - kind: "actuator_ineffective"
+        actuator: "pump"
+        start_t_min: 60
+        end_t_min: 420
+
+  27_overwatering_substrate_saturation:
+    description: >-
+      Inability to dehumidify/drain (vent stuck off) under humid conditions ->
+      substrate saturation (> 90%), root rot risk, anaerobic substrate.
+    random_seed: 107
+    crop_profile: "microgreens_pea"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 480         # 8 simulated hours
+    faults:
+      - kind: "actuator_ineffective"
+        actuator: "ventilation"
+        start_t_min: 60
+        end_t_min: 420
+
+  28_pump_actuator_stuck_off_during_heatwave:
+    description: >-
+      Pump stuck OFF during a heatwave -> rapid wilting, substrate dry-out,
+      thermal stress compounded by lack of evaporative cooling.
+    random_seed: 109
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "summer_humid"
+    duration_minutes: 360         # 6 simulated hours
+    events:
+      - t_min: 30
+        type: "set_weather_profile"
+        profile: "summer_humid"
+      - t_min: 90
+        type: "light_spike"
+        klux: 45.0
+    faults:
+      - kind: "actuator_ineffective"
+        actuator: "pump"
+        start_t_min: 30
+        end_t_min: 300
+
+  # ---------------------------------------------------------------------------
+  # CO2 / air quality scenarios
+  # ---------------------------------------------------------------------------
+
+  29_co2_accumulation_poor_ventilation:
+    description: >-
+      CO2 accumulation (> 1500 ppm) due to inadequate ventilation -> growth
+      stress, reduced photosynthetic efficiency.
+    random_seed: 113
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 360         # 6 simulated hours
+    faults:
+      - kind: "actuator_ineffective"
+        actuator: "ventilation"
+        start_t_min: 60
+        end_t_min: 300
+
+  30_co2_sensor_spike:
+    description: >-
+      Absurd CO2 reading (5000 ppm) for a single cycle -> quality filter must
+      discard without false alarm.
+    random_seed: 127
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 60
+    faults:
+      - kind: "sensor_spike"
+        sensor: "co2_ppm"
+        value: 5000.0
+        at_t_min: 20
+
+  # ---------------------------------------------------------------------------
+  # Sensor faults (all sensor types)
+  # ---------------------------------------------------------------------------
+
+  31_sensor_stuck_air_temp:
+    description: >-
+      Air temperature sensor stuck at 22.0 C while climate varies -> GaiaOS
+      must raise "stuck sensor" diagnostic, not an agronomic alert.
+    random_seed: 131
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 120
+    faults:
+      - kind: "sensor_stuck"
+        sensor: "air_temp_c"
+        value: 22.0
+        start_t_min: 30
+        end_t_min: 75
+
+  32_sensor_stuck_rh:
+    description: >-
+      Relative humidity sensor stuck at 65.0% while temperature and light vary
+      -> diagnostic, not an agronomic alert.
+    random_seed: 137
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 120
+    faults:
+      - kind: "sensor_stuck"
+        sensor: "relative_humidity_pct"
+        value: 65.0
+        start_t_min: 30
+        end_t_min: 75
+
+  33_sensor_stuck_substrate_moisture:
+    description: >-
+      Substrate moisture sensor stuck at 50.0% while irrigation varies ->
+      diagnostic, not an agronomic alert.
+    random_seed: 139
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 120
+    faults:
+      - kind: "sensor_stuck"
+        sensor: "substrate_moisture_pct"
+        value: 50.0
+        start_t_min: 30
+        end_t_min: 75
+
+  34_sensor_stuck_light:
+    description: >-
+      Light sensor stuck at 0.0 klux (false darkness) during the photoperiod ->
+      diagnostic, not an agronomic alert.
+    random_seed: 149
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 120
+    faults:
+      - kind: "sensor_stuck"
+        sensor: "light_klux"
+        value: 0.0
+        start_t_min: 30
+        end_t_min: 75
+
+  35_sensor_stuck_co2:
+    description: >-
+      CO2 sensor stuck at 400.0 ppm while occupancy/respiration varies ->
+      diagnostic, not an agronomic alert.
+    random_seed: 151
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 120
+    faults:
+      - kind: "sensor_stuck"
+        sensor: "co2_ppm"
+        value: 400.0
+        start_t_min: 30
+        end_t_min: 75
+
+  36_sensor_spike_air_temp:
+    description: >-
+      Single absurd air temperature reading (85.0 C) for one cycle, then
+      normal. Quality filter must discard without false fire alarm.
+    random_seed: 157
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 60
+    faults:
+      - kind: "sensor_spike"
+        sensor: "air_temp_c"
+        value: 85.0
+        at_t_min: 20
+
+  37_sensor_spike_rh:
+    description: >-
+      Single absurd RH reading (150.0%) for one cycle, then normal. Quality
+      filter must discard without false alarm.
+    random_seed: 163
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 60
+    faults:
+      - kind: "sensor_spike"
+        sensor: "relative_humidity_pct"
+        value: 150.0
+        at_t_min: 20
+
+  38_sensor_spike_substrate:
+    description: >-
+      Single absurd substrate moisture reading (200.0%) for one cycle, then
+      normal. Quality filter must discard without false alarm.
+    random_seed: 167
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 60
+    faults:
+      - kind: "sensor_spike"
+        sensor: "substrate_moisture_pct"
+        value: 200.0
+        at_t_min: 20
+
+  # ---------------------------------------------------------------------------
+  # Network / connectivity scenarios
+  # ---------------------------------------------------------------------------
+
+  39_network_dropout_extended:
+    description: >-
+      Node stops publishing MQTT for 40 minutes then reconnects -> extended
+      offline/online status transitions in GaiaOS and iOS.
+    random_seed: 173
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 60
+    faults:
+      - kind: "network_dropout"
+        start_t_min: 10
+        end_t_min: 50
+
+  40_network_flapping:
+    description: >-
+      Multiple short network dropouts (flapping) -> connection instability,
+      repeated offline/online transitions.
+    random_seed: 179
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 120
+    faults:
+      - kind: "network_dropout"
+        start_t_min: 20
+        end_t_min: 30
+      - kind: "network_dropout"
+        start_t_min: 70
+        end_t_min: 80
+      - kind: "network_dropout"
+        start_t_min: 110
+        end_t_min: 115
+
+  41_power_outage_simulation:
+    description: >-
+      Simulated power outage: node stops publishing for an extended window ->
+      all actuators off, offline status until recovery.
+    random_seed: 181
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 120
+    faults:
+      - kind: "network_dropout"
+        start_t_min: 30
+        end_t_min: 120
+
+  # ---------------------------------------------------------------------------
+  # Actuator fault scenarios
+  # ---------------------------------------------------------------------------
+
+  42_vent_stuck_off_during_heatwave:
+    description: >-
+      Ventilation stuck OFF during a heatwave -> temperature rises without
+      control, thermal stress, VPD spike.
+    random_seed: 191
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "summer_humid"
+    duration_minutes: 360         # 6 simulated hours
+    events:
+      - t_min: 30
+        type: "set_weather_profile"
+        profile: "summer_humid"
+    faults:
+      - kind: "actuator_ineffective"
+        actuator: "ventilation"
+        start_t_min: 30
+        end_t_min: 300
+
+  43_vent_stuck_on_overcooling:
+    description: >-
+      Ventilation stuck ON -> overcooling, temperature drops below ideal
+      range, cold stress on microgreens.
+    random_seed: 193
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 360         # 6 simulated hours
+    events:
+      - t_min: 60
+        type: "set_weather_profile"
+        profile: "mediterranean"
+    faults:
+      - kind: "actuator_ineffective"
+        actuator: "ventilation"
+        start_t_min: 60
+        end_t_min: 300
+
+  44_curtain_stuck_open_heat_stress:
+    description: >-
+      Curtain stuck OPEN during peak solar radiation -> excessive heat gain,
+      leaf burn risk, elevated substrate evaporation.
+    random_seed: 197
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 360         # 6 simulated hours
+    events:
+      - t_min: 30
+        type: "set_weather_profile"
+        profile: "mediterranean"
+      - t_min: 90
+        type: "light_spike"
+        klux: 45.0
+    faults:
+      - kind: "actuator_ineffective"
+        actuator: "curtain"
+        start_t_min: 30
+        end_t_min: 300
+
+  45_curtain_stuck_closed_light_deficit:
+    description: >-
+      Curtain stuck CLOSED during the day -> light deficit, etiolation,
+      stretched seedlings, poor pigmentation.
+    random_seed: 199
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 360         # 6 simulated hours
+    events:
+      - t_min: 30
+        type: "set_weather_profile"
+        profile: "mediterranean"
+    faults:
+      - kind: "actuator_ineffective"
+        actuator: "curtain"
+        start_t_min: 30
+        end_t_min: 300
+
+  # ---------------------------------------------------------------------------
+  # Multi-location / multi-zone comparison scenarios
+  # ---------------------------------------------------------------------------
+
+  46_brazil_vs_canada_winter_comparison:
+    description: >-
+      Side-by-side baseline comparison: zone-a under Sao Paulo (Brazil) climate
+      vs zone-b under Winnipeg (Canada) winter climate. Nominal stable cycles
+      for both locations to compare agronomic responses.
+    random_seed: 211
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "sao_paulo"
+    duration_minutes: 1440        # 24 simulated hours
+    events: []
+
+  47_multi_zone_climate_gradient:
+    description: >-
+      Climate gradient across zones: starts Mediterranean, transitions to
+      tropical (Manaus), then temperate (Toronto), then sub-arctic (Winnipeg)
+      -> tests zone-level weather profile switching and GaiaOS multi-zone
+      alert correlation.
+    random_seed: 223
+    crop_profile: "microgreens_sunflower"
+    zone_id: "zone-a"
+    weather_profile: "mediterranean"
+    duration_minutes: 1440        # 24 simulated hours
+    events:
+      - t_min: 300
+        type: "set_weather_profile"
+        profile: "manaus"
+      - t_min: 600
+        type: "set_weather_profile"
+        profile: "toronto"
+      - t_min: 900
+        type: "set_weather_profile"
+        profile: "winnipeg"

@@ -2,6 +2,7 @@
 cooling toward external temperature."""
 
 from __future__ import annotations
+
 from stategraph.state.state import State
 
 
@@ -38,7 +39,9 @@ def compute_new_temperature(state: State) -> State:
     except Exception as e:
         events.append(f"compute_new_temperature error: {e}")
 
-    steps.append(f"[compute_new_temperature] air_temp={state.get('air_temp_c', 22.0):.2f}")
+    steps.append(
+        f"[compute_new_temperature] air_temp={state.get('air_temp_c', 22.0):.2f}"
+    )
 
     return {
         "air_temp_c": state.get("air_temp_c", 22.0),

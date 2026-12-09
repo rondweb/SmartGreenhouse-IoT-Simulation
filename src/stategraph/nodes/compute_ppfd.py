@@ -1,6 +1,7 @@
 """Convert light_klux to PPFD (umol/m2/s) using a configurable spectral factor."""
 
 from __future__ import annotations
+
 from stategraph.state.state import State
 
 

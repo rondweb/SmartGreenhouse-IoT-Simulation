@@ -14,6 +14,7 @@ Simulador de estufa inteligente adaptado ao ecossistema **Leaftix** para testes 
 6. [Contrato de Dados (Payload Canônico)](#contrato-de-dados-payload-canônico)
 7. [Tópicos MQTT](#tópicos-mqtt)
 8. [Cenários Determinísticos](#cenários-determinísticos)
+8.1. [Documentação Completa dos Cenários (Inglês)](docs/scenarios.md)
 9. [API de Controle](#api-de-controle)
 10. [Injeção de Falhas](#injeção-de-falhas)
 11. [Estrutura do Projeto](#estrutura-do-projeto)
@@ -296,6 +297,8 @@ Todos os payloads de telemetria seguem o esquema abaixo. Não há campos especí
 ## 8. Cenários Determinísticos
 
 Os cenários são definidos em `src/scenarios.yaml` com `random_seed` fixo, garantindo reprodução idêntica entre execuções.
+
+> 📖 **Documentação completa (inglês):** Veja o catálogo detalhado de todos os 47 cenários em [`docs/scenarios.md`](docs/scenarios.md), incluindo descrições, perfis de clima por região, eventos, falhas e instruções de execução.
 
 ### Listar cenários
 

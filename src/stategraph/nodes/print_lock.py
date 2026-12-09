@@ -1,4 +1,5 @@
 import threading
+
 print_lock = threading.Lock()
 # Questo mi permette di creare un lock condiviso tra thread in maniera
 # da lockare la stampa sul terminale e permettere ad ogni thread di stampare

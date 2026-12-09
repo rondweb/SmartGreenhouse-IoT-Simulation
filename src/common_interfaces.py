@@ -1,17 +1,17 @@
 from abc import ABC, abstractmethod
 
 
-class BasicSensor(ABC): 
+class BasicSensor(ABC):
     @abstractmethod
-    def __init__(self): 
-        pass 
-    
-    @abstractmethod
-    def receive_data(self, received_data: float): 
+    def __init__(self):
         pass
 
     @abstractmethod
-    def get_state(self) -> float: 
+    def receive_data(self, received_data: float):
+        pass
+
+    @abstractmethod
+    def get_state(self) -> float:
         pass
 
     @abstractmethod
@@ -19,27 +19,27 @@ class BasicSensor(ABC):
         pass
 
 
-class ReactiveSensor(BasicSensor): 
+class ReactiveSensor(BasicSensor):
     @abstractmethod
-    def check_state(self) -> bool: 
+    def check_state(self) -> bool:
         pass
 
     @abstractmethod
-    def actuator_on(self) -> bool: 
+    def actuator_on(self) -> bool:
         pass
 
 
-class ActuatorType(ABC): 
+class ActuatorType(ABC):
     @abstractmethod
     def __init__(self):
         pass
 
     @abstractmethod
-    def switch(self): 
+    def switch(self):
         pass
 
     @abstractmethod
-    def is_on(self) -> bool: 
+    def is_on(self) -> bool:
         pass
 
     @abstractmethod

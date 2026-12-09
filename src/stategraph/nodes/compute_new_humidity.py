@@ -2,6 +2,7 @@
 reduction toward external RH, small secondary gain from irrigation."""
 
 from __future__ import annotations
+
 from stategraph.state.state import State
 
 
@@ -38,7 +39,9 @@ def compute_new_humidity(state: State) -> State:
     except Exception as e:
         events.append(f"compute_new_humidity error: {e}")
 
-    steps.append(f"[compute_new_humidity] rh={state.get('relative_humidity_pct', 65.0):.1f}")
+    steps.append(
+        f"[compute_new_humidity] rh={state.get('relative_humidity_pct', 65.0):.1f}"
+    )
 
     return {
         "relative_humidity_pct": state.get("relative_humidity_pct", 65.0),

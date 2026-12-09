@@ -1,12 +1,15 @@
-from   zones.zone                           import Zone
-from   stategraph.state.build_initial_state import build_initial_state
+from stategraph.state.build_initial_state import build_initial_state
+from zones.zone import Zone
 
 # Traccia stati inizializzati
 initialized_states = {}
 
-async def route_sensor_data(graph, zone: Zone, sensor_type: str, payload: float): 
+
+async def route_sensor_data(graph, zone: Zone, sensor_type: str, payload: float):
     print("\n------ ------ ------ ------ ------ ------")
-    print(f"\nGraph received -> Zone: {zone.get_name()}, Sensor: {sensor_type}, Payload: {payload}")
+    print(
+        f"\nGraph received -> Zone: {zone.get_name()}, Sensor: {sensor_type}, Payload: {payload}"
+    )
 
     thread_id = zone.get_name()
     config = {"configurable": {"thread_id": thread_id}}
@@ -24,8 +27,4 @@ async def route_sensor_data(graph, zone: Zone, sensor_type: str, payload: float)
     previous_state["type"] = sensor_type
     previous_state["payload"] = payload
 
-    await graph.ainvoke(
-        previous_state,
-        config,
-        stream_mode="values"
-    )
+    await graph.ainvoke(previous_state, config, stream_mode="values")

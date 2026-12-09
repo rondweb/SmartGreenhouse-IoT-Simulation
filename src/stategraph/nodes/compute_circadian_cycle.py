@@ -6,7 +6,9 @@ sinusoidal light, temperature (warmer by day, cooler at night) and RH
 """
 
 from __future__ import annotations
+
 import math
+
 from stategraph.state.state import State
 
 
@@ -47,15 +49,23 @@ def compute_circadian_cycle(state: State) -> State:
     rh_cycle = math.sin(2 * math.pi * (hour - 16.0) / 24.0)
     rh_target = max(20.0, min(100.0, rh_base + rh_amp * rh_cycle))
 
-    steps.append(f"[compute_circadian_cycle] hour={hour:.1f} light_klux={light_klux:.1f} "
-                 f"temp_target={air_temp_target:.1f} rh_target={rh_target:.1f}")
+    steps.append(
+        f"[compute_circadian_cycle] hour={hour:.1f} light_klux={light_klux:.1f} "
+        f"temp_target={air_temp_target:.1f} rh_target={rh_target:.1f}"
+    )
 
     return {
         "light_klux": light_klux,
         "light_delta": 0.0,
-        "air_temp_c": state.get("air_temp_c", 22.0),  # carried over, adjusted by physics nodes
-        "env": {**env, "light_klux_target": light_klux,
-                "air_temp_target": air_temp_target, "rh_target": rh_target},
+        "air_temp_c": state.get(
+            "air_temp_c", 22.0
+        ),  # carried over, adjusted by physics nodes
+        "env": {
+            **env,
+            "light_klux_target": light_klux,
+            "air_temp_target": air_temp_target,
+            "rh_target": rh_target,
+        },
         "steps": steps,
         "events": events,
     }

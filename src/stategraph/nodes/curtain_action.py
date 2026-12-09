@@ -1,6 +1,7 @@
 """Curtain (shade) action node. Adjusts curtain_pct based on light level."""
 
 from __future__ import annotations
+
 from stategraph.state.state import State
 
 

@@ -29,7 +29,10 @@ def build_payload(
         "source": SOURCE,
         "scenario_id": scenario_id,
         "device": device,
-        "timestamp": timestamp.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+        "timestamp": timestamp.astimezone(timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%S.%f"
+        )[:-3]
+        + "Z",
         "telemetry": telemetry,
         "actuators": actuators,
         "quality_flags": quality_flags,

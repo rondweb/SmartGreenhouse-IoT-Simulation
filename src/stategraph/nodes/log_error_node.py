@@ -1,5 +1,5 @@
-from stategraph.state.state import State
 from stategraph.nodes.print_lock import print_lock
+from stategraph.state.state import State
 
 
 def log_error_node(state: State) -> State:
@@ -12,7 +12,7 @@ def log_error_node(state: State) -> State:
         state["events"].clear()
 
     with print_lock:
-        for step in (state.get("steps", []) + steps):
+        for step in state.get("steps", []) + steps:
             print(f"{step}")
 
     state["steps"].clear()

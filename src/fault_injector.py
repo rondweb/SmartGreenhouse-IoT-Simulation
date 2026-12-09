@@ -15,9 +15,9 @@ from typing import Any, Dict, Optional
 
 @dataclass
 class Fault:
-    kind: str               # sensor_stuck | sensor_spike | network_dropout | actuator_ineffective
-    target: str             # sensor name or actuator name
-    value: Any = None       # stuck value / spike value
+    kind: str  # sensor_stuck | sensor_spike | network_dropout | actuator_ineffective
+    target: str  # sensor name or actuator name
+    value: Any = None  # stuck value / spike value
     start_t_min: float = 0.0
     end_t_min: float = float("inf")
     active: bool = False

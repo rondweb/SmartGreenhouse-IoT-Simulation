@@ -1,5 +1,6 @@
-from common_interfaces        import BasicSensor
-from random                   import uniform
+from random import uniform
+
+from common_interfaces import BasicSensor
 
 
 class SubstrateMoistureSensor(BasicSensor):
@@ -27,6 +28,8 @@ class SubstrateMoistureSensor(BasicSensor):
     @staticmethod
     def from_dict(data: dict) -> "SubstrateMoistureSensor":
         sensor = SubstrateMoistureSensor(
-            min_pct=data["min_pct"], max_pct=data["max_pct"], state=data["state"],
+            min_pct=data["min_pct"],
+            max_pct=data["max_pct"],
+            state=data["state"],
         )
         return sensor

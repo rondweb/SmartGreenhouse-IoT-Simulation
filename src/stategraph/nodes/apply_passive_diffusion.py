@@ -40,7 +40,9 @@ def inject_graph_passive_diffusion():
 
         for ns in neighbor_states:
             delta_temp += ns.get("air_temp_c", 0.0) - state.get("air_temp_c", 22.0)
-            delta_rh += ns.get("relative_humidity_pct", 65.0) - state.get("relative_humidity_pct", 65.0)
+            delta_rh += ns.get("relative_humidity_pct", 65.0) - state.get(
+                "relative_humidity_pct", 65.0
+            )
             delta_co2 += ns.get("co2_ppm", 600.0) - state.get("co2_ppm", 600.0)
 
         n = len(neighbor_states)
@@ -68,7 +70,9 @@ def inject_graph_passive_diffusion():
         new_rh = state.get("relative_humidity_pct", 65.0) + delta_rh * evap_coeff
         new_co2 = state.get("co2_ppm", 600.0) + delta_co2 * k_air
 
-        steps.append(f"[apply_passive_diffusion] dT={delta_temp:.3f} dRH={delta_rh:.3f} dCO2={delta_co2:.3f}")
+        steps.append(
+            f"[apply_passive_diffusion] dT={delta_temp:.3f} dRH={delta_rh:.3f} dCO2={delta_co2:.3f}"
+        )
 
         return {
             "air_temp_c": new_temp,

@@ -2,6 +2,7 @@
 CO2 and RH when the vent is on."""
 
 from __future__ import annotations
+
 from stategraph.state.state import State
 
 
@@ -39,7 +40,9 @@ def actuate_vent(state: State) -> State:
     state["co2_ppm"] = co2
     state["relative_humidity_pct"] = rh
 
-    steps.append(f"[actuate_vent] vent={vent_on} T={air_temp:.2f} CO2={co2:.0f} RH={rh:.1f}")
+    steps.append(
+        f"[actuate_vent] vent={vent_on} T={air_temp:.2f} CO2={co2:.0f} RH={rh:.1f}"
+    )
 
     return {
         "air_temp_c": air_temp,
