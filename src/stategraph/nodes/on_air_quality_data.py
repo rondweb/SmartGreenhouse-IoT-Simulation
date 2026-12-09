@@ -7,9 +7,8 @@ def on_air_quality_data(state: State) -> State:
     events = []
 
     co2 = state.get("co2_ppm", 600.0)
-    payload = state.get("payload", 0.0)
-    if payload is None or not isinstance(payload, (int, float)) or payload < 400.0:
-        events.append("invalid_payload_air_quality")
+    # co2_ppm vem do estado persistente do grafo, não do payload MQTT.
+    # Não há validação de payload necessária aqui.
 
     steps.append(f"[on_air_quality_data] co2_ppm={co2:.0f}")
 
